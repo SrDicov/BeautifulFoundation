@@ -22,9 +22,9 @@ takes the documented language contract.
 
 - **Write Foundation-shaped code.** Do not transliterate C, Go, Python, or Rust. Ownership is
   visible at every call site: plain reads, `&` edit loans, `$` transfers. Recoverable failure is
-  a must-use `Result`. Absence is `Option`. Polymorphism is a `contract`, not inheritance.
-  Application structure is `service`, `action`, `state_machine`, `pipeline`, or `saga` only when
-  that declaration adds a checked invariant.
+  a must-use `Result`; absence is `Option`; polymorphism is a `contract`, not inheritance. Use
+  `service`, `action`, `state_machine`, `pipeline`, or `saga` only when the declaration adds a
+  checked invariant.
 - **Make invalid states unrepresentable.** Prefer an enum to a boolean flag plus a comment, a
   `ctor` that validates once to a struct literal every caller must remember to check, and a
   contract method set to an untyped map of callbacks.
@@ -32,12 +32,11 @@ takes the documented language contract.
   follows the API rules below strictly. Internal declarations (lowerCamel or `_` initial) and
   application glue should stay direct: concrete types, plain functions, no speculative
   abstraction.
-- **Deterministic cleanup, no hidden lifetime.** The runtime has no garbage collector. Owners
-  and Strings drop in reverse declaration order; a custom `drop` runs once. There is no
-  exception unwinding: `panic` terminates without running drop glue.
-- **Let the tools do the work.** The compiler owns parsing, ownership, and type checking.
-  `foundationc format` owns layout, `foundationc imports` owns import order, and
-  `foundationc lint` owns the Foundation Code Standard. Spend attention on design.
+- **Deterministic cleanup.** There is no garbage collector. Owners and Strings drop in reverse
+  declaration order; a custom `drop` runs once. `panic` terminates without running drop glue.
+- **Let the tools do the work.** The compiler owns parsing, ownership, and types;
+  `foundationc format` owns layout, `imports` owns import order, and `lint` owns the Foundation
+  Code Standard. Spend attention on design.
 
 ## 2. Before you hand back code
 
@@ -64,8 +63,7 @@ binary is `./build/dev/foundationc`; with an installed SDK it is `foundationc` o
   the SDK, public libraries, unsafe boundaries, and framework packages. `--profile` overrides
   one run; `--rule FCS1001=error` overrides one rule.
 - Never add a source-level warnings-as-errors switch. CI fails the build, source stays valid.
-- `foundationc package check <directory>` is the semantic check for a library, so it does not
-  require `main`. Use it for packages without an entry point.
+- `foundationc package check <directory>` is the semantic check for a library without `main`.
 
 ## 3. Ownership and places
 
@@ -94,14 +92,9 @@ place once, moves the old value out, stores the new one, and returns the old val
 be a mutable local, field, or element; a borrow parameter is not a valid target.
 
 ```foundation
-// A movable value that a swap replaces.
-struct Slot {
-    value i32
-}
-
-fn swap() Slot {
-    var slot = Slot { value = 1 }
-    const old = replace slot with Slot { value = 2 }
+fn swap() i32 {
+    var slot = 1
+    const old = replace slot with 2
     old
 }
 ```
@@ -111,20 +104,6 @@ slice parameter, and the index is `usize`.
 
 **Destructure when every field is needed.** A complete struct pattern consumes the value and
 moves its fields. `as` renames a binding. A custom-drop struct cannot be destructured.
-
-```foundation
-// A message split into its payload and count.
-struct Packet {
-    payload String
-    count i32
-}
-
-fn split($packet Packet) String {
-    const Packet { payload count as itemCount } = packet
-    discard itemCount
-    payload
-}
-```
 
 **Borrows are transient.** A read or edit loan cannot be stored in a field, payload, or local,
 and cannot be returned. A graph that needs non-owning edges stores stable IDs or handles and
@@ -142,13 +121,10 @@ mutate it by accident.
 
 ### Naming
 
-| Item | Case | Notes |
-|---|---|---|
-| Packages, locals, parameters, fields | `lowerCamelCase` | Fields follow the same rule |
-| Types, exported declarations | `UpperCamelCase` | Export is an ASCII uppercase initial |
-| Internal declarations | `lowerCamelCase` or `_` initial | Package-private by case |
-| Primitive machine types | lowercase | `bool`, `i32`, `u64`, `f64`, `usize`, `void`, `never` |
-| Nominal types | `UpperCamelCase` | `String`, `UUID`, `Option<T>`, `Result<T, E>` |
+- Packages, locals, parameters, and fields are `lowerCamelCase`. Types and exported
+  declarations are `UpperCamelCase`; an ASCII uppercase initial exports. Internal declarations
+  are `lowerCamelCase` or `_`-initial, which keeps them package-private. Primitive machine types
+  (`bool`, `i32`, `u64`, `f64`, `usize`, `void`, `never`) stay lowercase.
 
 - Follow the standard-library naming shape: `Len(self) i32`, `Name(self) String`,
   `IsEmpty(self) bool`. If you implement `Len`, implement `IsEmpty`. This is convention, not an
@@ -183,10 +159,9 @@ mutate it by accident.
 
 ### Visibility and evolution
 
-- Private by default. An ASCII uppercase initial exports from the package or type; lowercase or
-  `_` keeps it internal. Widening visibility later is non-breaking; narrowing it is breaking.
-- Export only what a consumer needs. A public field is a promise; keep invariant-bearing fields
-  internal and expose a method.
+- Private by default: an ASCII uppercase initial exports, lowercase or `_` stays internal.
+  Export only what a consumer needs; a public field is a promise. Widening visibility later is
+  non-breaking, narrowing it is breaking. Keep invariant-bearing fields internal with a method.
 - Exported enums are closed. Adding a variant is a source-compatible change only for an
   exhaustive consumer that you also update; treat it as a compatibility decision and document it.
 - Contracts compose behavior. Seal a contract you do not want implemented outside the package by
@@ -257,17 +232,6 @@ fn checkedPort(configured Result<i32, ConfigError>) Result<i32, ConfigError> {
     }
     .Ok(port)
 }
-
-fn portFromOption(configured Option<i32>) Result<i32, ConfigError> {
-    const port = match configured {
-        Some(value): value
-        None: { return .Err(.MissingPort) }
-    }
-    if port < 1 || port > 65535 {
-        return .Err(.PortOutOfRange(port))
-    }
-    .Ok(port)
-}
 ```
 
 `const value = result else error { ... }` binds the `Err` payload. `else { ... }` ignores the
@@ -301,8 +265,8 @@ best-effort. Provide an explicit `fn Close($self) Result<void, E>` when teardown
   same variant. A guarded arm does not establish exhaustiveness. An unguarded wildcard `_:` is
   last. Bind an enum payload and use a nested `match` when the payload is itself an enum.
 - **Simple postfix conditionals** are idiomatic only when the condition and both values are
-  simple: `const code = 0 if ready else 1`. Every other `if`, `else`, `loop`, and branch uses
-  braces. A braceless guard is exactly one line: `if !name return .Err(.EmptyName)`.
+  simple: `const code = 0 if ready else 1`. Everything else uses braces; a braceless guard is
+  exactly one line: `if !name return .Err(.EmptyName)`.
 - **`if` accepts only `bool`.** The unary `!value` is an empty test for `String` and collections
   that provide `IsEmpty`; it does not apply to `Option`, `Result`, numbers, or `UUID`.
 - **Loops.** Use `for value in sequence`, `for index, value in sequence`, and
@@ -310,10 +274,8 @@ best-effort. Provide an explicit `fn Close($self) Result<void, E>` when teardown
   iterator provides `fn Next(&self) Option<T>`.
 - **String has no integer indexing.** Use `std.text` operations and byte length. `left + right`
   allocates; `String += String` concatenates. Compare with `==`/`!=`.
-- **Build long strings with `std.text.Builder`**, not repeated `+`. Finish it explicitly and
-  handle the closed-builder error.
-- **Use `std.format`** for primitive-to-String conversion, and `std.text.Builder` to assemble
-  longer output.
+- **Build long strings with `std.text.Builder`**, not repeated `+`, and use `std.format` for
+  primitive-to-String conversion. Finish the builder explicitly and handle its closed error.
 - **Name magic numbers.** `const maxAttempts = 1024` with a comment saying where the bound comes
   from and what changing it affects.
 - **Imports are file-local and qualified.** One package per import; no glob import syntax.
@@ -327,9 +289,8 @@ best-effort. Provide an explicit `fn Close($self) Result<void, E>` when teardown
 - A `task` is a typed suspendable function. `spawn call` returns an owned `Task<T>`; there is no
   `async`/`await` and no implicit detached work.
 - **Keep the handle.** `$handle.wait()` consumes it and moves the result once. Dropping a live
-  handle requests cancellation and joins. For work that outlives its lexical scope, transfer
-  the handle to an explicit supervisor (`foundation.worker.Supervisor`) or stop using a detached
-  shape.
+  handle requests cancellation and joins. Work that outlives its scope needs an explicit
+  supervisor (`foundation.worker.Supervisor`), not a detached shape.
 - **Cancellation is explicit.** Keep a `std.concurrent.CancellationSource` at the owner and move
   a fresh `Cancellation` token into each task. Cancellation is not a timeout, a channel close, or
   a panic.
@@ -423,34 +384,16 @@ best-effort. Provide an explicit `fn Close($self) Result<void, E>` when teardown
   tests instead of a runtime platform branch.
 - Anything doing I/O, time, randomness, or network must be injectable: take a package-level
   function value or an explicit dependency, not a hidden global.
-- Write a failing test before fixing a bug. Cover each feature combination and each
-  platform-specific path.
-- Assertions get context so failures read well. Prefer comparing values and naming the input.
-
-```foundation
-import std.collections
-
-test "queue preserves FIFO order" {
-    const queue = collections.NewQueue<i32>()
-    var owned = queue
-    owned.Enqueue(1)
-    owned.Enqueue(2)
-    const first = match owned.Dequeue() {
-        Some(value): value
-        None: fail("queue should not be empty")
-    }
-    expect(first == 1)
-}
-```
+- Write a failing test before fixing a bug, cover each feature combination and platform path,
+  and give assertions context: compare values and name the input.
 
 ## 12. Performance, in order
 
 Design for correctness and readability first; optimize after measuring.
 
-- Prefer ownership moves and `replace` over copying. A move is the normal path; a copy is a
-  deliberate choice.
-- Prefer `[T]` for a read-only sequence parameter and `&values [T]` when the callee must edit elements.
-  Passing a fixed array erases its length without allocation.
+- Prefer ownership moves and `replace` over copying; a copy is a deliberate choice. Prefer `[T]`
+  for a read-only sequence parameter and `&values [T]` to edit elements; a fixed array erases its
+  length without allocation.
 - Build long strings with `std.text.Builder`; pass an output builder to a hot function instead of
   returning many intermediate Strings.
 - Use `std.collections.List<T>` for an unbounded owner and a fixed array for a known small size.
@@ -461,27 +404,14 @@ Design for correctness and readability first; optimize after measuring.
 
 ## 13. Final checklist
 
-Before returning Foundation code, confirm:
-
-- `foundationc imports --check`, `format --check`, `lint`, `check`, and `test` are clean.
-- No `let`; `const` unless reassigned or the root of an `&` borrow.
-- Every call-site ownership marker matches its parameter: plain, `&`, or `$`.
-- Every `Result` is returned, matched, passed, unwrapped with `else`, or explicitly discarded
-  with a reason; no `unwrap`.
-- No panics for expected failures; every panic names the invariant and relevant values.
-- Shared signatures avoid boolean mode flags, sentinel absence values, and raw bitmasks; this is
-  design advice, not an FCS finding.
-- Exported names are UpperCamel and documented; internal names are lowerCamel or `_`.
-- Constructors validate once; fields carry defaults only when valid for every path.
-- Every unsafe block is narrow and preceded by a `SAFETY` proof; managed values do not cross the
-  C ABI.
-- `match` is exhaustive, literal arms precede binding arms, and a wildcard is last.
-- No generated artifacts, no hand-edited lock, no imports into unqualified scope.
-- Tests cover the behavior, not the implementation.
+- Tools clean: `imports --check`, `format --check`, `lint`, `check`, `test`.
+- No `let`; every ownership marker matches its parameter; every `Result` handled.
+- No panic for expected failures; every unsafe block has a `SAFETY` proof.
+- Exported names are documented; no generated artifacts, no hand-edited lock.
 
 ## References
 
-Read these when you need the reasoning behind a rule or a complete checklist for a task:
+Read these when you need the reasoning behind a rule or a full checklist:
 
 - `references/language.md`: the Language 1 surface: syntax, ownership, contracts, enums,
   tasks, workflows, C ABI, and freestanding rules.

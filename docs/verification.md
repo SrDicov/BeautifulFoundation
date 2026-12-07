@@ -17,7 +17,7 @@ Run from `BeautifulFoundation/`. Set `FOUNDATIONC` when `foundationc` is not on 
 
 ```text
 check-skill:    0 errors, 0 warnings
-check-examples: 0 errors, 26 blocks compiled, 0 skipped (Strict lint clean)
+check-examples: 0 errors, 24 blocks compiled, 0 skipped (Strict lint clean)
 check-lints:    15 expected findings fired; 9 recommended rules proven
                 9 recommended rules promoted to error
 unittest:       Ran 20 tests ... OK (14 compiler-backed tests skip without FOUNDATIONC)

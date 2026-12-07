@@ -156,7 +156,7 @@ class CheckExamplesTests(unittest.TestCase):
             skill = tree / "skills" / "foundation-best-practices" / "SKILL.md"
             skill.write_text(
                 skill.read_text(encoding="utf-8").replace(
-                    "replace slot with Slot", "replace slot wyth Slot"
+                    "replace slot with 2", "replace slot wyth 2"
                 ),
                 encoding="utf-8",
             )
