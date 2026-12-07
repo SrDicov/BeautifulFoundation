@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: review-ports
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  REVIEW.md is a prioritized review of the example.ports package that does not modify the code.
+  It finds the discarded Result without a reason, the String error that loses the failing value,
+  the panic used for expected input, the boolean mode parameter, the repeated String
+  concatenation, and the missing Strict documentation. It cites file:line and the relevant FCS
+  code or language rule, shows each fix as a short code change, groups repeats, and says what the
+  code already does well.

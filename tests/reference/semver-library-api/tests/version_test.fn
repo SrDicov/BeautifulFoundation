@@ -1,0 +1,100 @@
+package example.version
+
+fn expectVersion(source String, major i32, minor i32, patch i32) void {
+    const version = Parse(source) else { fail("unexpected parse error") }
+    expect(version.major == major)
+    expect(version.minor == minor)
+    expect(version.patch == patch)
+}
+
+fn expectError(source String, expected VersionError) void {
+    const version = Parse(source) else error {
+        match error {
+            Missing: {
+                match expected {
+                    Missing: { pass() }
+                    _: { fail("wrong error variant") }
+                }
+            }
+            NotNumeric: {
+                match expected {
+                    NotNumeric: { pass() }
+                    _: { fail("wrong error variant") }
+                }
+            }
+            OutOfRange: {
+                match expected {
+                    OutOfRange: { pass() }
+                    _: { fail("wrong error variant") }
+                }
+            }
+            WrongPartCount: {
+                match expected {
+                    WrongPartCount: { pass() }
+                    _: { fail("wrong error variant") }
+                }
+            }
+        }
+        return
+    }
+    discard version
+    fail("expected an error")
+}
+
+test "parses a release version" {
+    expectVersion("1.2.3", 1, 2, 3)
+}
+
+test "parses the zero version" {
+    expectVersion("0.0.0", 0, 0, 0)
+}
+
+test "parses large in-range parts" {
+    expectVersion("2147483647.0.1", 2147483647, 0, 1)
+}
+
+test "rejects empty input" {
+    expectError("", .Missing)
+}
+
+test "rejects a missing part" {
+    expectError("1.2", .WrongPartCount)
+    expectError("1", .WrongPartCount)
+}
+
+test "rejects an extra part" {
+    expectError("1.2.3.4", .WrongPartCount)
+}
+
+test "rejects an empty part" {
+    expectError("1..3", .Missing)
+}
+
+test "rejects a non-numeric part" {
+    expectError("1.x.3", .NotNumeric)
+}
+
+test "rejects a negative part" {
+    expectError("1.-2.3", .OutOfRange)
+}
+
+test "rejects an overflowing part" {
+    expectError("1.2147483648.3", .OutOfRange)
+}
+
+test "orders by major then minor then patch" {
+    const base = Version { major = 1 minor = 2 patch = 3 }
+    const olderMajor = Version { major = 0 minor = 9 patch = 9 }
+    const newerMinor = Version { major = 1 minor = 3 patch = 0 }
+    const newerPatch = Version { major = 1 minor = 2 patch = 4 }
+    expect(Compare(base, olderMajor) == 1)
+    expect(Compare(base, newerMinor) == -1)
+    expect(Compare(base, newerPatch) == -1)
+    expect(Compare(newerMinor, newerPatch) == 1)
+}
+
+test "equal versions compare zero" {
+    const left = Version { major = 2 minor = 0 patch = 1 }
+    const right = Version { major = 2 minor = 0 patch = 1 }
+    expect(Compare(left, right) == 0)
+}

@@ -1,0 +1,42 @@
+package example.pipeline
+
+import std.concurrent
+
+test "sums a bounded channel" {
+    const total = SumRange(5) else error {
+        match error {
+            Cancelled: fail("unexpected cancellation")
+            Channel: fail("unexpected channel failure")
+        }
+    }
+    expect(total == 15)
+}
+
+test "empty range closes with zero" {
+    const total = SumRange(0) else error {
+        match error {
+            Cancelled: fail("unexpected cancellation")
+            Channel: fail("unexpected channel failure")
+        }
+    }
+    expect(total == 0)
+}
+
+test "cancellation is reported, not panicked" {
+    const Channel { sender receiver } = channel<i32>(1)
+    const source = concurrent.NewCancellationSource()
+    const consumer = spawn drain($receiver, source.Token())
+    source.Cancel()
+    const result = $consumer.wait()
+    match result {
+        Ok(value): {
+            discard value
+            fail("cancellation must win")
+        }
+        Err(error): match error {
+            Cancelled: expect(true)
+            Channel: fail("wrong error")
+        }
+    }
+    discard sender
+}

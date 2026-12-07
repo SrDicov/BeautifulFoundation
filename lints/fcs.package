@@ -1,0 +1,10 @@
+fcs strict
+fcs_rule FCS1001 error
+fcs_rule FCS1002 error
+fcs_rule FCS2001 error
+fcs_rule FCS2002 error
+fcs_rule FCS3001 error
+fcs_rule FCS4001 error
+fcs_rule FCS5001 error
+fcs_rule FCS6001 error
+fcs_rule FCS8001 error

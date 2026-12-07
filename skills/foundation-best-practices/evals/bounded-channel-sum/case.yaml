@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: bounded-channel-sum
+expected_outcome: |
+  A Foundation package example.pipeline with a SumRange function that sums 1..count over a bounded
+  channel<i32>, a task producer and a task consumer started with spawn and joined with wait, a
+  concurrent.Cancellation token observed in the consumer, and a typed PipelineError enum with
+  Cancelled and Channel variants. Cancellation returns an Err instead of panicking, and the full
+  range, empty range, and cancellation paths all have tests. The package passes foundationc
+  package check, lint (Strict), and test.

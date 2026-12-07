@@ -1,0 +1,57 @@
+package example.inventory
+
+fn expectValue(result Result<i32, InventoryError>, expected i32) void {
+    const value = result else {
+        fail("expected a value")
+    }
+    expect(value == expected)
+}
+
+fn expectVariant(
+    result Result<i32, InventoryError>,
+    expected InventoryError
+) void {
+    const value = result else error {
+        match expected {
+            InvalidQuantity: {
+                match error {
+                    InvalidQuantity: { pass() }
+                    _: { fail("wrong error variant") }
+                }
+            }
+            Insufficient: {
+                match error {
+                    Insufficient: { pass() }
+                    _: { fail("wrong error variant") }
+                }
+            }
+        }
+        return
+    }
+    discard value
+    fail("expected an error")
+}
+
+test "sale reduces stock" {
+    expectValue(ApplySale(10, 3), 7)
+}
+
+test "sale rejects a zero quantity" {
+    expectVariant(ApplySale(10, 0), .InvalidQuantity)
+}
+
+test "sale rejects more than the stock" {
+    expectVariant(ApplySale(2, 3), .Insufficient)
+}
+
+test "restock adds stock" {
+    expectValue(ApplyRestock(10, 5), 15)
+}
+
+test "restock clamps at the capacity" {
+    expectValue(ApplyRestock(990, 20), 1000)
+}
+
+test "restock rejects a negative quantity" {
+    expectVariant(ApplyRestock(10, -1), .InvalidQuantity)
+}

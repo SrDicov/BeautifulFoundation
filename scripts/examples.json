@@ -1,0 +1,16 @@
+{
+  "files": {
+    "skills/foundation-best-practices/references/errors.md": {
+      "blocks": {
+        "1": {
+          "first_line": "fn portFromOption(configured Option<i32>) Result<i32, ConfigError> {",
+          "prelude": "/// Why a configured port is rejected.\nenum ConfigError {\n    /// No port was configured.\n    MissingPort\n\n    /// The configured value is outside 1 through 65535.\n    PortOutOfRange(value i32)\n}"
+        },
+        "3": {
+          "first_line": "fn describe(value Result<i32, ConfigError>) String {",
+          "prelude": "/// Why a configured port is rejected.\nenum ConfigError {\n    /// No port was configured.\n    MissingPort\n\n    /// The configured value is outside 1 through 65535.\n    PortOutOfRange(value i32)\n}"
+        }
+      }
+    }
+  }
+}

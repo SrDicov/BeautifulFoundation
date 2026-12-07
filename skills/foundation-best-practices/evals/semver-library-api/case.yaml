@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: semver-library-api
+expected_outcome: |
+  A dependency-free Foundation library package example.version with Parse(String)
+  Result<Version, VersionError> and Compare(Version, Version) i32. Version holds i32 major, minor,
+  and patch fields; VersionError is a typed enum with distinct missing, not-numeric, out-of-range,
+  and wrong-part-count variants, not a String message. Parse accepts exactly three decimal parts,
+  rejects empty input, wrong part counts, empty parts, non-numeric parts, negative parts, and i32
+  overflow with an Err instead of a panic, and Compare orders by major, then minor, then patch and
+  returns 0 for equal versions. Tests cover the success values, the boundaries, every error
+  variant, and the ordering cases. The package passes foundationc package check, lint (Strict),
+  format --check, and test.

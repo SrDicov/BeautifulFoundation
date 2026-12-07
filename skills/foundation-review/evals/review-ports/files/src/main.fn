@@ -1,0 +1,49 @@
+package example.ports
+
+import std.format
+import std.parse
+
+enum PortError {
+    Missing
+    NotNumeric
+}
+
+fn parsePort(configured String) Result<i32, PortError> {
+    if !configured {
+        return .Err(.Missing)
+    }
+    const value = parse.I32(configured) else error {
+        discard error
+        return .Err(.NotNumeric)
+    }
+    if value < 1 || value > 65535 {
+        panic("port out of range")
+    }
+    .Ok(value)
+}
+
+fn load(configured String) Result<i32, String> {
+    const port = parsePort(configured) else error {
+        return .Err("invalid port")
+    }
+    .Ok(port)
+}
+
+fn report(configured String, verbose bool) String {
+    const port = load(configured) else error {
+        discard error
+        return "failed"
+    }
+    var text = "port: "
+    text += format.I32(port)
+    if verbose {
+        text += " (checked)"
+    }
+    text
+}
+
+fn main() i32 {
+    discard load("8080")
+    print(report("8080", true))
+    0
+}

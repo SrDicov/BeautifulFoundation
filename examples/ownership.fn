@@ -1,0 +1,16 @@
+// A movable value that a swap replaces.
+struct Slot {
+    value i32
+}
+
+fn swap() Slot {
+    var slot = Slot { value = 1 }
+    const previous = replace slot with Slot { value = 2 }
+    previous
+}
+
+fn main() i32 {
+    const previous = swap()
+    print("ok")
+    previous.value - 1
+}

@@ -1,0 +1,15 @@
+{
+  "name": "beautiful-foundation",
+  "owner": {
+    "name": "mirkobrombin",
+    "url": "https://github.com/mirkobrombin"
+  },
+  "description": "Skills for writing beautiful, idiomatic Foundation Language 1 with a coding agent.",
+  "plugins": [
+    {
+      "name": "beautiful-foundation",
+      "source": "./",
+      "description": "Three Agent Skills that teach an agent to write, review, and port idiomatic Foundation code, plus a drop-in Foundation Code Standard profile."
+    }
+  ]
+}

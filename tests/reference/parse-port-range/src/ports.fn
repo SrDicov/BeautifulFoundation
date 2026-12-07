@@ -1,0 +1,50 @@
+package example.ports
+
+import std.parse
+import std.text
+
+// Why a port string was rejected.
+enum PortError {
+    // The input was empty or only whitespace.
+    Missing
+
+    // The input was not a decimal integer.
+    NotNumeric
+
+    // The input was a number below 1 or above 65535.
+    OutOfRange(value i32)
+}
+
+fn isWhitespace(byte u64) bool {
+    if byte == 9 || byte == 10 || byte == 11 {
+        return true
+    }
+    byte == 12 || byte == 13 || byte == 32
+}
+
+fn whitespaceOnly(value String) bool {
+    const length = text.ByteLen(value)
+    var index u64 = 0
+    while index < length {
+        const byte = text.ByteAt(value, index) else error {
+            discard error
+            panic("port byte invariant failed")
+        }
+        if !isWhitespace(byte) return false
+        index = index + 1
+    }
+    true
+}
+
+// Parses a TCP port, rejecting missing, non-numeric, and out-of-range input.
+fn parsePort(value String) Result<i32, PortError> {
+    if whitespaceOnly(value) return .Err(.Missing)
+    const parsed = parse.I32(value) else error {
+        match error {
+            Overflow: { return .Err(.OutOfRange(value = 2147483647)) }
+            _: { return .Err(.NotNumeric) }
+        }
+    }
+    if parsed < 1 || parsed > 65535 return .Err(.OutOfRange(value = parsed))
+    .Ok(parsed)
+}

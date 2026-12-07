@@ -1,0 +1,36 @@
+import std.parse
+
+// Why a configured port is rejected.
+enum PortError {
+    // No port was configured.
+    Missing
+
+    // The configured value is not a decimal integer.
+    NotNumeric
+
+    // The configured value is outside 1 through 65535.
+    OutOfRange(value i32)
+}
+
+fn parsePort(configured String) Result<i32, PortError> {
+    if !configured {
+        return .Err(.Missing)
+    }
+    const value = parse.I32(configured) else error {
+        discard error
+        return .Err(.NotNumeric)
+    }
+    if value < 1 || value > 65535 {
+        return .Err(.OutOfRange(value))
+    }
+    .Ok(value)
+}
+
+fn main() i32 {
+    const port = parsePort("8080") else error {
+        discard error
+        return 1
+    }
+    print("ok")
+    port - 8080
+}

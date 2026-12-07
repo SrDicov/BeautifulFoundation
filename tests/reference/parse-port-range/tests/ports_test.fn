@@ -1,0 +1,67 @@
+package example.ports
+
+fn assertMissing(value Result<i32, PortError>) void {
+    match value {
+        Ok(port): {
+            discard port
+            fail("expected Missing")
+        }
+        Err(error): {
+            match error {
+                Missing: { pass() }
+                _: { fail("expected Missing") }
+            }
+        }
+    }
+}
+
+fn assertNotNumeric(value Result<i32, PortError>) void {
+    match value {
+        Ok(port): {
+            discard port
+            fail("expected NotNumeric")
+        }
+        Err(error): {
+            match error {
+                NotNumeric: { pass() }
+                _: { fail("expected NotNumeric") }
+            }
+        }
+    }
+}
+
+fn assertOutOfRange(value Result<i32, PortError>, expected i32) void {
+    match value {
+        Ok(port): {
+            discard port
+            fail("expected OutOfRange")
+        }
+        Err(error): {
+            match error {
+                OutOfRange(actual): { expect(actual == expected) }
+                _: { fail("expected OutOfRange") }
+            }
+        }
+    }
+}
+
+test "in-range boundary values succeed" {
+    const lowest = parsePort("1") else { fail("expected 1") }
+    expect(lowest == 1)
+    const highest = parsePort("65535") else { fail("expected 65535") }
+    expect(highest == 65535)
+}
+
+test "empty and whitespace-only input is missing" {
+    assertMissing(parsePort(""))
+    assertMissing(parsePort("   "))
+}
+
+test "non-numeric input is not numeric" {
+    assertNotNumeric(parsePort("abc"))
+}
+
+test "out-of-range input carries the rejected value" {
+    assertOutOfRange(parsePort("0"), 0)
+    assertOutOfRange(parsePort("65536"), 65536)
+}

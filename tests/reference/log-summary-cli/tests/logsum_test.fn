@@ -1,0 +1,32 @@
+package example.logsum
+
+test "counts each level" {
+    const counts = Count("INFO one\nWARN two\nERROR three\nDEBUG four\n")
+    expect(counts.info == 1)
+    expect(counts.warn == 1)
+    expect(counts.error == 1)
+    expect(counts.debug == 1)
+    expect(counts.total == 4)
+    expect(counts.skipped == 0)
+}
+
+test "skips malformed lines" {
+    const counts = Count("INFO ok\ngarbage\n\nWARN ok\n")
+    expect(counts.info == 1)
+    expect(counts.warn == 1)
+    expect(counts.skipped == 2)
+    expect(counts.total == 2)
+}
+
+test "empty input has zero counts" {
+    const counts = Count("")
+    expect(counts.total == 0)
+    expect(counts.skipped == 0)
+}
+
+test "accepts a bare level" {
+    const counts = Count("ERROR\nINFO")
+    expect(counts.error == 1)
+    expect(counts.info == 1)
+    expect(counts.total == 2)
+}

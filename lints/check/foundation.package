@@ -1,0 +1,19 @@
+format foundation.package/v1
+name fcs.check
+version 0.1.0
+language 1
+fcs strict
+fcs_rule FCS1001 warning
+fcs_rule FCS1002 warning
+fcs_rule FCS2001 warning
+fcs_rule FCS2002 warning
+fcs_rule FCS3001 warning
+fcs_rule FCS4001 warning
+fcs_rule FCS5001 warning
+fcs_rule FCS6001 warning
+fcs_rule FCS7001 warning
+fcs_rule FCS7002 warning
+fcs_rule FCS7003 warning
+fcs_rule FCS7004 warning
+fcs_rule FCS8001 warning
+source src

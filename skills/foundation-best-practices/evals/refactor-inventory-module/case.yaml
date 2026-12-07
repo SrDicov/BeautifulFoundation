@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: refactor-inventory-module
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  A refactored Foundation package example.inventory that keeps the same ApplySale and ApplyRestock
+  signatures, the same InventoryError variants, and the same observable results, while moving the
+  repeated quantity validation, negative-stock check, and capacity clamp into named package-private
+  helpers used by both operations. tests/ is unchanged, all six tests still pass, the package
+  passes foundationc package check, lint (Strict), format --check, and test, and REFACTOR.md lists
+  the extracted helpers and confirms the behavior is unchanged.

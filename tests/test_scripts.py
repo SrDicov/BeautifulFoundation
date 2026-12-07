@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Regression tests for the BeautifulFoundation validators and plugin manifests.
+
+Run from BeautifulFoundation/:
+
+    python3 -m unittest discover -s tests -v
+
+Compiler-backed tests read FOUNDATIONC or PATH; they skip when no compiler is
+available. Negative tests copy the tree beside the repository so the README's
+`../docs` links still resolve.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PARENT = ROOT.parent
+SKILL = ROOT / "scripts" / "check-skill.py"
+EXAMPLES = ROOT / "scripts" / "check-examples.py"
+LINTS = ROOT / "scripts" / "check-lints.sh"
+
+
+def run(args, cwd=ROOT, env=None):
+    merged = os.environ.copy()
+    if env:
+        merged.update(env)
+    return subprocess.run(args, cwd=cwd, env=merged, capture_output=True, text=True)
+
+
+def foundationc():
+    for candidate in (os.environ.get("FOUNDATIONC"), shutil.which("foundationc")):
+        if candidate and Path(candidate).is_file():
+            return candidate
+        if candidate and shutil.which(candidate):
+            return shutil.which(candidate)
+    return None
+
+
+class Workspace:
+    """A disposable copy of the tree, beside the repository for relative links."""
+
+    def __enter__(self):
+        self.path = Path(tempfile.mkdtemp(prefix=".bf-test-", dir=str(PARENT)))
+        target = self.path / "BeautifulFoundation"
+        shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        return target
+
+    def __exit__(self, *exc):
+        shutil.rmtree(self.path, ignore_errors=True)
+
+
+class ManifestInstallTests(unittest.TestCase):
+    def load(self, relative):
+        return json.loads((ROOT / relative).read_text(encoding="utf-8"))
+
+    def test_claude_plugin_and_marketplace_agree(self):
+        plugin = self.load(".claude-plugin/plugin.json")
+        market = self.load(".claude-plugin/marketplace.json")
+        self.assertEqual(plugin["name"], market["name"])
+        self.assertEqual(len(market["plugins"]), 1)
+        entry = market["plugins"][0]
+        self.assertEqual(entry["name"], plugin["name"])
+        self.assertEqual(entry["source"], "./")
+        self.assertTrue((ROOT / entry["source"]).resolve().is_dir())
+
+    def test_agents_marketplace_resolves_to_this_plugin(self):
+        plugin = self.load(".claude-plugin/plugin.json")
+        market = self.load(".agents/plugins/marketplace.json")
+        self.assertEqual(market["name"], plugin["name"])
+        entry = market["plugins"][0]
+        self.assertEqual(entry["name"], plugin["name"])
+        source = entry["source"]
+        self.assertEqual(source["source"], "local")
+        self.assertTrue((ROOT / source["path"]).resolve().is_dir())
+        self.assertTrue((ROOT / source["path"] / ".claude-plugin" / "plugin.json").is_file())
+
+    def test_every_skill_directory_is_discoverable(self):
+        plugin = self.load(".claude-plugin/plugin.json")
+        skills = sorted(p.parent for p in (ROOT / "skills").glob("*/SKILL.md"))
+        self.assertGreaterEqual(len(skills), 3)
+        for skill in skills:
+            text = (skill / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("name: %s" % skill.name, text, skill)
+            self.assertTrue(text.startswith("---\n"), skill)
+        self.assertTrue(plugin["name"])
+        self.assertRegex(plugin["version"], r"^\d+\.\d+\.\d+$")
+
+
+class BeautifulRustMappingTests(unittest.TestCase):
+    """Keep docs/beautifulrust-mapping.md in step with the vendored Rust package."""
+
+    def test_mapping_names_every_skill_reference_and_eval(self):
+        rust = PARENT / "BeautifulRust"
+        if not rust.is_dir():
+            self.skipTest("BeautifulRust is not present beside this repository")
+        mapping = (ROOT / "docs" / "beautifulrust-mapping.md").read_text(encoding="utf-8")
+
+        for skill in (rust / "skills").iterdir():
+            if (skill / "SKILL.md").is_file():
+                self.assertIn(skill.name, mapping, "skill %s is not mapped" % skill.name)
+                for reference in (skill / "references").glob("*.md"):
+                    self.assertIn(reference.name, mapping, "reference %s is not mapped" % reference.name)
+                for case in (skill / "evals").iterdir():
+                    if (case / "case.yaml").is_file():
+                        self.assertIn(case.name, mapping, "eval %s is not mapped" % case.name)
+
+        for component in (".claude-plugin", ".agents", ".github", "assets", "benchmarks",
+                          "docs", "examples", "lints", "mcp", "scripts", "tests"):
+            self.assertIn(component, mapping, "component %s is not mapped" % component)
+
+
+class CheckSkillTests(unittest.TestCase):
+    def test_clean_tree_passes(self):
+        result = run([sys.executable, str(SKILL), str(ROOT)])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("0 errors", result.stdout)
+
+    def test_broken_reference_fails(self):
+        with Workspace() as tree:
+            skill = tree / "skills" / "foundation-best-practices" / "SKILL.md"
+            skill.write_text(
+                skill.read_text(encoding="utf-8").replace(
+                    "`references/errors.md`", "`references/missing.md`"
+                ),
+                encoding="utf-8",
+            )
+            result = run([sys.executable, str(tree / "scripts" / "check-skill.py"), str(tree)])
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("references/missing.md", result.stdout)
+
+
+class CheckExamplesTests(unittest.TestCase):
+    def setUp(self):
+        self.compiler = foundationc()
+        if not self.compiler:
+            self.skipTest("foundationc not found; set FOUNDATIONC")
+
+    def test_clean_tree_passes(self):
+        result = run(
+            [sys.executable, str(EXAMPLES), str(ROOT), "--foundationc", self.compiler, "--lint"]
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("0 errors", result.stdout)
+        self.assertIn("blocks compiled", result.stdout)
+
+    def test_syntax_error_reports_markdown_line(self):
+        with Workspace() as tree:
+            skill = tree / "skills" / "foundation-best-practices" / "SKILL.md"
+            skill.write_text(
+                skill.read_text(encoding="utf-8").replace(
+                    "replace slot with Slot", "replace slot wyth Slot"
+                ),
+                encoding="utf-8",
+            )
+            result = run(
+                [
+                    sys.executable,
+                    str(tree / "scripts" / "check-examples.py"),
+                    str(tree),
+                    "--foundationc",
+                    self.compiler,
+                ]
+            )
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("SKILL.md", result.stdout)
+            self.assertIn("1 error", result.stdout)
+
+    def test_strict_lint_failure_fails(self):
+        with Workspace() as tree:
+            source = tree / "examples" / "ownership.fn"
+            source.write_text(
+                "struct Undocumented {\n    value i32\n}\n\n"
+                + source.read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            result = run(
+                [
+                    sys.executable,
+                    str(tree / "scripts" / "check-examples.py"),
+                    str(tree),
+                    "--foundationc",
+                    self.compiler,
+                    "--lint",
+                ]
+            )
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("FCS2001", result.stdout)
+            self.assertIn("lint:", result.stdout)
+
+    def test_strict_lint_maps_markdown_line_on_prelude_block(self):
+        with Workspace() as tree:
+            doc = tree / "skills" / "foundation-best-practices" / "references" / "errors.md"
+            text = doc.read_text(encoding="utf-8")
+            anchor = (
+                "        None: { return .Err(.MissingPort) }\n"
+                "    }\n"
+                "    .Ok(port)\n"
+                "}\n"
+                "```"
+            )
+            self.assertEqual(text.count(anchor), 1, "block #1 anchor must be unique")
+            text = text.replace(
+                anchor,
+                anchor.replace("\n```", "\n\nfn UndocumentedForTest() i32 {\n    0\n}\n```"),
+            )
+            doc.write_text(text, encoding="utf-8")
+            expected = next(
+                number
+                for number, line in enumerate(text.splitlines(), 1)
+                if "fn UndocumentedForTest" in line
+            )
+            result = run(
+                [
+                    sys.executable,
+                    str(tree / "scripts" / "check-examples.py"),
+                    str(tree),
+                    "--foundationc",
+                    self.compiler,
+                    "--lint",
+                ]
+            )
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("references/errors.md:%d:" % expected, result.stdout)
+            self.assertIn("FCS2001", result.stdout)
+            self.assertIn("lint:", result.stdout)
+
+
+class CheckLintsTests(unittest.TestCase):
+    def setUp(self):
+        self.compiler = foundationc()
+        if not self.compiler:
+            self.skipTest("foundationc not found; set FOUNDATIONC")
+
+    def test_clean_fixture_passes(self):
+        result = run(
+            ["bash", str(LINTS)],
+            env={"FOUNDATIONC": self.compiler},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("9 recommended rules proven", result.stdout)
+        self.assertIn("9 recommended rules promoted to error", result.stdout)
+
+    def test_missing_marker_fails(self):
+        with Workspace() as tree:
+            source = tree / "lints" / "check" / "src" / "main.fn"
+            source.write_text(
+                source.read_text(encoding="utf-8").replace("    // expect: FCS4001\n", ""),
+                encoding="utf-8",
+            )
+            result = run(
+                ["bash", str(tree / "scripts" / "check-lints.sh")],
+                env={"FOUNDATIONC": self.compiler},
+            )
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("FCS4001", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

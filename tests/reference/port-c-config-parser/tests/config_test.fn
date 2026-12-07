@@ -1,0 +1,108 @@
+package example.config
+
+fn expectOk(source String) Config {
+    const config = Parse(source) else error {
+        match error {
+            UnknownKey(key): {
+                discard key
+                fail("unexpected unknown key")
+            }
+            InvalidValue(key): {
+                discard key
+                fail("unexpected invalid value")
+            }
+        }
+    }
+    config
+}
+
+fn expectUnknownKey(source String) void {
+    const config = Parse(source) else error {
+        match error {
+            UnknownKey(key): {
+                discard key
+                return
+            }
+            InvalidValue(key): {
+                discard key
+                fail("expected an unknown key error")
+            }
+        }
+    }
+    discard config
+    fail("expected an unknown key error")
+}
+
+fn expectInvalidValue(source String) void {
+    const config = Parse(source) else error {
+        match error {
+            UnknownKey(key): {
+                discard key
+                fail("expected an invalid value error")
+            }
+            InvalidValue(key): {
+                discard key
+                return
+            }
+        }
+    }
+    discard config
+    fail("expected an invalid value error")
+}
+
+test "empty text uses the defaults" {
+    const config = expectOk("")
+    expect(config.width == 80)
+    expect(config.height == 24)
+    expect(!config.verbose)
+}
+
+test "a single key overrides its default" {
+    const config = expectOk("width=100")
+    expect(config.width == 100)
+    expect(config.height == 24)
+}
+
+test "all keys override together" {
+    const config = expectOk("width=100;height=50;verbose=1")
+    expect(config.width == 100)
+    expect(config.height == 50)
+    expect(config.verbose)
+}
+
+test "a later duplicate wins" {
+    const config = expectOk("width=10;width=20")
+    expect(config.width == 20)
+}
+
+test "an unknown key is rejected" {
+    expectUnknownKey("bogus=1")
+}
+
+test "width zero is rejected" {
+    expectInvalidValue("width=0")
+}
+
+test "height above the limit is rejected" {
+    expectInvalidValue("height=4097")
+}
+
+test "a non-numeric value is rejected" {
+    expectInvalidValue("width=abc")
+}
+
+test "verbose outside zero and one is rejected" {
+    expectInvalidValue("verbose=2")
+}
+
+test "a missing equals sign is rejected" {
+    expectInvalidValue("width")
+}
+
+test "an empty key is rejected" {
+    expectInvalidValue("=1")
+}
+
+test "an empty value is rejected" {
+    expectInvalidValue("width=")
+}

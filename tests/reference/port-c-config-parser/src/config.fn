@@ -1,0 +1,118 @@
+package example.config
+
+import std.parse
+import std.text
+
+// Why a configuration text was rejected.
+enum ConfigError {
+    // The key is not width, height, or verbose.
+    UnknownKey(key String)
+
+    // The key exists but its value is missing or out of range.
+    InvalidValue(key String)
+}
+
+// A parsed window configuration.
+struct Config {
+    // Window width in pixels.
+    width i32
+
+    // Window height in pixels.
+    height i32
+
+    // Whether verbose logging is enabled.
+    verbose bool
+}
+
+fn defaultConfig() Config {
+    Config { width = 80 height = 24 verbose = false }
+}
+
+fn parseLimit(value String) Result<i32, ConfigError> {
+    const parsed = parse.I32(value) else error {
+        discard error
+        return .Err(.InvalidValue(""))
+    }
+    if parsed < 1 || parsed > 4096 {
+        return .Err(.InvalidValue(""))
+    }
+    .Ok(parsed)
+}
+
+fn applyField(field String, &config Config) Result<void, ConfigError> {
+    const position = match text.Find(field, "=") {
+        Some(index): index
+        None: { return .Err(.InvalidValue(text.Copy(field))) }
+    }
+    const key = text.Slice(field, 0, position) else error {
+        discard error
+        return .Err(.InvalidValue(text.Copy(field)))
+    }
+    const end = text.ByteLen(field)
+    const value = text.Slice(field, position + 1, end) else error {
+        discard error
+        return .Err(.InvalidValue(text.Copy(field)))
+    }
+    if text.IsEmpty(key) || text.IsEmpty(value) {
+        return .Err(.InvalidValue(text.Copy(key)))
+    }
+    if text.Equal(key, "width") {
+        const parsed = parseLimit(value) else error {
+            discard error
+            return .Err(.InvalidValue(text.Copy(key)))
+        }
+        config.width = parsed
+        return .Ok
+    }
+    if text.Equal(key, "height") {
+        const parsed = parseLimit(value) else error {
+            discard error
+            return .Err(.InvalidValue(text.Copy(key)))
+        }
+        config.height = parsed
+        return .Ok
+    }
+    if text.Equal(key, "verbose") {
+        if text.Equal(value, "1") {
+            config.verbose = true
+            return .Ok
+        }
+        if text.Equal(value, "0") {
+            config.verbose = false
+            return .Ok
+        }
+        return .Err(.InvalidValue(text.Copy(key)))
+    }
+    .Err(.UnknownKey(text.Copy(key)))
+}
+
+// Parses semicolon-separated `key=value` overrides over the defaults.
+fn Parse(source String) Result<Config, ConfigError> {
+    var config = defaultConfig()
+    const length = text.ByteLen(source)
+    var start u64 = 0
+    while start < length {
+        var end = start
+        while end < length {
+            const byte = text.ByteAt(source, end) else error {
+                discard error
+                return .Err(.InvalidValue(""))
+            }
+            if byte == 59 {
+                break
+            }
+            end = end + 1
+        }
+        if end > start {
+            const field = text.Slice(source, start, end) else error {
+                discard error
+                return .Err(.InvalidValue(""))
+            }
+            applyField(field, &config) else error {
+                return .Err(error)
+            }
+        }
+        start = end + 1
+    }
+    .Ok(config)
+}

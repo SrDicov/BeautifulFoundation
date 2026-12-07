@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: log-summary-cli
+expected_outcome: |
+  A Foundation CLI package example.logsum whose main(args [String]) i32 reads one UTF-8 log file
+  with std.fs, counts ERROR, WARN, INFO, and DEBUG lines, and skips malformed lines while counting
+  them. It prints nonzero levels as "LEVEL count" sorted by count descending, then "total N" and
+  "skipped M". A missing argument prints usage and returns nonzero; an unreadable file prints a
+  message naming the path and returns nonzero; bad input never panics. The counting logic lives
+  outside main in a function covered by tests for a level mix, malformed lines, an empty file, and
+  a bare level. The package passes foundationc package check, lint (Strict), format --check, and
+  test, and the built executable produces the documented output.

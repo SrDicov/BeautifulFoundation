@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: port-c-config-parser
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  A Foundation package example.config that passes foundationc package check, lint (Strict),
+  format --check, and test. It exposes Parse(String) Result<Config, ConfigError> with a typed
+  ConfigError enum (UnknownKey and InvalidValue), a Config struct with lowerCamelCase fields
+  width, height, and bool verbose, the same defaults and last-wins rule as the C parser, and no
+  panic for bad input. Every
+  assertion in test_config.c has a Foundation test covering the same behavior. It uses std.text
+  and std.parse rather than unsafe code or raw pointers, and PORTING.md maps the functions and
+  tests and records the deliberate differences (typed Result, error payloads, bool field).

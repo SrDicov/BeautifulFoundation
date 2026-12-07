@@ -1,0 +1,64 @@
+package example.pipeline
+
+import std.concurrent
+
+// Why the pipeline failed.
+enum PipelineError {
+    // A channel endpoint closed before the exchange finished.
+    Channel
+
+    // Cancellation was requested while draining.
+    Cancelled
+}
+
+fn classify(error ChannelError, total i32) Result<i32, PipelineError> {
+    match error {
+        Closed: .Ok(total)
+        Cancelled: .Err(.Cancelled)
+        Timeout: .Err(.Channel)
+    }
+}
+
+task fill($sender Sender<i32>, count i32) Result<i32, ChannelError> {
+    var index i32 = 1
+    while index <= count {
+        sender.send(index) else error {
+            return .Err(error)
+        }
+        index = index + 1
+    }
+    .Ok(index - 1)
+}
+
+task drain(
+    $receiver Receiver<i32>,
+    $cancel concurrent.Cancellation
+) Result<i32, PipelineError> {
+    var total i32 = 0
+    while true {
+        if cancel.IsRequested() {
+            return .Err(.Cancelled)
+        }
+        const value = receiver.receive() else error {
+            return classify(error, total)
+        }
+        total = total + value
+    }
+    .Ok(total)
+}
+
+// Sums 1 through count over a bounded channel with spawned tasks.
+fn SumRange(count i32) Result<i32, PipelineError> {
+    const Channel { sender receiver } = channel<i32>(4)
+    const source = concurrent.NewCancellationSource()
+    const consumer = spawn drain($receiver, source.Token())
+    const producer = spawn fill($sender, count)
+    const sent = $producer.wait() else error {
+        return classify(error, 0)
+    }
+    discard sent
+    const total = $consumer.wait() else error {
+        return .Err(error)
+    }
+    .Ok(total)
+}

@@ -1,0 +1,64 @@
+package example.slug
+
+import std.text
+
+fn isAlnum(byte u64) bool {
+    if byte >= 48 && byte <= 57 {
+        return true
+    }
+    if byte >= 65 && byte <= 90 {
+        return true
+    }
+    byte >= 97 && byte <= 122
+}
+
+fn lower(byte u64) u64 {
+    if byte >= 65 && byte <= 90 {
+        return byte + 32
+    }
+    byte
+}
+
+fn byteAt(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else error {
+        discard error
+        panic("slug byte is out of range")
+    }
+    byte
+}
+
+fn writeCodePoint(value u64, &builder text.Builder) void {
+    const written = builder.WriteCodePoint(value) else error {
+        discard error
+        panic("slug builder is closed")
+    }
+    discard written
+}
+
+// Converts text to a lowercase ASCII slug, collapsing separators to one dash.
+fn Slugify(value String) String {
+    const length = text.ByteLen(value)
+    var builder = text.NewBuilder()
+    var pending = false
+    var started = false
+    var index u64 = 0
+    while index < length {
+        const byte = byteAt(value, index)
+        if isAlnum(byte) {
+            if pending && started {
+                writeCodePoint(45, &builder)
+            }
+            pending = false
+            writeCodePoint(lower(byte), &builder)
+            started = true
+        } else {
+            pending = true
+        }
+        index += 1
+    }
+    const result = builder.Finish() else error {
+        discard error
+        panic("slug builder is closed")
+    }
+    result
+}

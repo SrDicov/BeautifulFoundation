@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: port-python-slugify
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  A Foundation package example.slug that passes foundationc package check, lint (Strict), and
+  test. It exposes a Slugify function that lowercases ASCII letters, keeps digits, collapses every
+  run of non-alphanumeric bytes to one dash, and trims leading and trailing dashes. It uses
+  std.text and a Builder rather than unsafe code, raw pointers, or hand-built byte arrays. Every
+  test in test_slugify.py has a Foundation test covering the same assertion, and PORTING.md maps
+  the function and tests and records at least one deliberate difference, such as ASCII-only
+  classification.

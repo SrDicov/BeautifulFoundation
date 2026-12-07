@@ -1,0 +1,22 @@
+package fcs.check
+
+fn comments() i32 {
+    // one
+    // two
+    // three
+    // four
+    // five
+    // six
+    // seven
+    // eight
+    // nine
+    // ten
+    // eleven
+    // twelve
+    // thirteen
+    // NOTE: note marker // expect: FCS7001
+    // TODO: todo marker // expect: FCS7002
+    // FIXME: fixme marker // expect: FCS7003
+    // SAFETY: safety marker // expect: FCS7004
+    0
+} // expect: FCS2002

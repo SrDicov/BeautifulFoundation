@@ -1,0 +1,165 @@
+package example.logsum
+
+import std.format
+import std.fs
+import std.text
+
+// Counts of each log level plus the totals.
+struct Counts {
+    // Lines beginning with ERROR.
+    error i32
+
+    // Lines beginning with WARN.
+    warn i32
+
+    // Lines beginning with INFO.
+    info i32
+
+    // Lines beginning with DEBUG.
+    debug i32
+
+    // Well-formed lines counted.
+    total i32
+
+    // Lines that matched no known level.
+    skipped i32
+}
+
+fn classify(line String) i32 {
+    if text.StartsWith(line, "ERROR ") || text.Equal(line, "ERROR") {
+        return 0
+    }
+    if text.StartsWith(line, "WARN ") || text.Equal(line, "WARN") {
+        return 1
+    }
+    if text.StartsWith(line, "INFO ") || text.Equal(line, "INFO") {
+        return 2
+    }
+    if text.StartsWith(line, "DEBUG ") || text.Equal(line, "DEBUG") {
+        return 3
+    }
+    - 1
+}
+
+fn bump(&counts Counts, level i32) void {
+    if level == 0 {
+        counts.error = counts.error + 1
+        counts.total = counts.total + 1
+        return
+    }
+    if level == 1 {
+        counts.warn = counts.warn + 1
+        counts.total = counts.total + 1
+        return
+    }
+    if level == 2 {
+        counts.info = counts.info + 1
+        counts.total = counts.total + 1
+        return
+    }
+    if level == 3 {
+        counts.debug = counts.debug + 1
+        counts.total = counts.total + 1
+        return
+    }
+    counts.skipped = counts.skipped + 1
+}
+
+// Counts log levels in one newline-separated text.
+fn Count(source String) Counts {
+    var counts = Counts {
+        error = 0
+        warn = 0
+        info = 0
+        debug = 0
+        total = 0
+        skipped = 0
+    }
+    const length = text.ByteLen(source)
+    var start u64 = 0
+    while start < length {
+        var end = start
+        while end < length {
+            const byte = text.ByteAt(source, end) else { break }
+            if byte == 10 {
+                break
+            }
+            end = end + 1
+        }
+        const line = text.Slice(source, start, end) else { break }
+        bump(&counts, classify(line))
+        start = end + 1
+    }
+    counts
+}
+
+fn concat(left String, right String) String {
+    var builder = text.NewBuilder()
+    const first = builder.Write(left) else error {
+        discard error
+        return text.Copy(left)
+    }
+    discard first
+    const second = builder.Write(right) else error {
+        discard error
+        return text.Copy(left)
+    }
+    discard second
+    const result = builder.Finish() else error {
+        discard error
+        return text.Copy(left)
+    }
+    result
+}
+
+fn summaryLine(label String, count i32) String {
+    concat(concat(label, " "), format.I32(count))
+}
+
+fn printLevel(name String, count i32) void {
+    if count > 0 {
+        print(summaryLine(name, count))
+    }
+}
+
+// Prints nonzero levels by count descending, then totals.
+fn PrintCounts(counts Counts) void {
+    const names = ["ERROR", "WARN", "INFO", "DEBUG"]
+    const values = [counts.error, counts.warn, counts.info, counts.debug]
+    var order [4]usize = [0, 1, 2, 3]
+    var index usize = 0
+    while index < len(order) {
+        var best usize = index
+        var scan usize = index + 1
+        while scan < len(order) {
+            if values[order[scan]] > values[order[best]] {
+                best = scan
+            }
+            scan = scan + 1
+        }
+        if best != index {
+            const saved = order[index]
+            order[index] = order[best]
+            order[best] = saved
+        }
+        const chosen = order[index]
+        printLevel(names[chosen], values[chosen])
+        index = index + 1
+    }
+    print(summaryLine("total", counts.total))
+    print(summaryLine("skipped", counts.skipped))
+}
+
+fn main(args [String]) i32 {
+    if len(args) != 1 {
+        print("usage: logsum <file>")
+        return 2
+    }
+    const path = text.Copy(args[0])
+    const source = fs.ReadTextSync(path, 1048576) else {
+        print(concat("cannot read file: ", path))
+        return 1
+    }
+    PrintCounts(Count(source))
+    0
+}

@@ -1,0 +1,20 @@
+{
+  "name": "beautiful-foundation",
+  "interface": {
+    "displayName": "Beautiful Foundation"
+  },
+  "plugins": [
+    {
+      "name": "beautiful-foundation",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+package example.inventory
+
+// Why a stock change was rejected.
+enum InventoryError {
+    // Quantity was zero or negative.
+    InvalidQuantity
+
+    // The resulting stock would be negative.
+    Insufficient
+}
+
+// Applies a sale, rejecting invalid quantities and preventing negative stock.
+fn ApplySale(stock i32, quantity i32) Result<i32, InventoryError> {
+    if quantity <= 0 {
+        return .Err(.InvalidQuantity)
+    }
+    const next = stock - quantity
+    if next < 0 {
+        return .Err(.Insufficient)
+    }
+    if next > 1000 {
+        return .Ok(1000)
+    }
+    .Ok(next)
+}
+
+// Applies a restock, rejecting invalid quantities and capping at 1000.
+fn ApplyRestock(stock i32, quantity i32) Result<i32, InventoryError> {
+    if quantity <= 0 {
+        return .Err(.InvalidQuantity)
+    }
+    const next = stock + quantity
+    if next < 0 {
+        return .Err(.Insufficient)
+    }
+    if next > 1000 {
+        return .Ok(1000)
+    }
+    .Ok(next)
+}

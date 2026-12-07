@@ -1,0 +1,26 @@
+package example.slug
+
+test "punctuation becomes a single dash" {
+    expect(Slugify("Hello, World!") == "hello-world")
+}
+
+test "runs and outer whitespace collapse away" {
+    expect(Slugify("  multiple   spaces  ") == "multiple-spaces")
+}
+
+test "empty and separator-only input is empty" {
+    expect(Slugify("") == "")
+    expect(Slugify("---") == "")
+}
+
+test "digits and mixed case are preserved and lowered" {
+    expect(Slugify("CamelCase123") == "camelcase123")
+}
+
+test "trailing separators are trimmed" {
+    expect(Slugify("trailing---") == "trailing")
+}
+
+test "underscore is a separator" {
+    expect(Slugify("a_b") == "a-b")
+}

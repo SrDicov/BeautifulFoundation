@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: parse-port-range
+expected_outcome: |
+  A dependency-free Foundation package example.ports with a parsePort function that returns
+  Result<i32, PortError>, a typed PortError enum covering missing, non-numeric, and out-of-range
+  input, no panic for expected failure, a canonical ctor or free function with documented
+  ownership, and tests for the success value and every error variant. The package passes
+  foundationc package check, lint, and test.

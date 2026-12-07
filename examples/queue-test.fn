@@ -1,0 +1,17 @@
+import std.collections
+
+test "queue preserves FIFO order" {
+    const queue = collections.NewQueue<i32>()
+    var owned = queue
+    owned.Enqueue(1)
+    owned.Enqueue(2)
+    const first = match owned.Dequeue() {
+        Some(value): value
+        None: fail("queue should not be empty")
+    }
+    expect(first == 1)
+}
+
+fn main() i32 {
+    0
+}

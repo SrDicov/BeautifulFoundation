@@ -1,0 +1,116 @@
+package example.version
+
+import std.parse
+import std.text
+
+// Why a version string was rejected.
+enum VersionError {
+    // The input or one of its parts was empty.
+    Missing
+
+    // A part was not a decimal integer.
+    NotNumeric
+
+    // A part was negative or larger than i32 allows.
+    OutOfRange
+
+    // The input did not have exactly major.minor.patch parts.
+    WrongPartCount
+}
+
+// A release version with three numeric parts.
+struct Version {
+    // The major version, incremented for incompatible changes.
+    major i32
+
+    // The minor version, incremented for compatible additions.
+    minor i32
+
+    // The patch version, incremented for compatible fixes.
+    patch i32
+}
+
+fn parsePart(part String) Result<i32, VersionError> {
+    if text.IsEmpty(part) {
+        return .Err(.Missing)
+    }
+    const value = parse.I32(part) else error {
+        match error {
+            Overflow: { return .Err(.OutOfRange) }
+            _: { return .Err(.NotNumeric) }
+        }
+    }
+    if value < 0 {
+        return .Err(.OutOfRange)
+    }
+    .Ok(value)
+}
+
+fn comparePart(left i32, right i32) i32 {
+    if left < right {
+        return -1
+    }
+    if left > right {
+        return 1
+    }
+    0
+}
+
+// Parses a major.minor.patch version string.
+fn Parse(source String) Result<Version, VersionError> {
+    if text.IsEmpty(source) {
+        return .Err(.Missing)
+    }
+    const length = text.ByteLen(source)
+    const dot1 = match text.Find(source, ".") {
+        Some(index): index
+        None: { return .Err(.WrongPartCount) }
+    }
+    const after1 = text.Slice(source, dot1 + 1, length) else error {
+        discard error
+        return .Err(.WrongPartCount)
+    }
+    const dot2rel = match text.Find(after1, ".") {
+        Some(index): index
+        None: { return .Err(.WrongPartCount) }
+    }
+    const dot2 = dot1 + 1 + dot2rel
+    const after2 = text.Slice(source, dot2 + 1, length) else error {
+        discard error
+        return .Err(.WrongPartCount)
+    }
+    if text.Contains(after2, ".") {
+        return .Err(.WrongPartCount)
+    }
+    const majorText = text.Slice(source, 0, dot1) else error {
+        discard error
+        return .Err(.WrongPartCount)
+    }
+    const minorText = text.Slice(source, dot1 + 1, dot2) else error {
+        discard error
+        return .Err(.WrongPartCount)
+    }
+    const major = parsePart(majorText) else error {
+        return .Err(error)
+    }
+    const minor = parsePart(minorText) else error {
+        return .Err(error)
+    }
+    const patch = parsePart(after2) else error {
+        return .Err(error)
+    }
+    .Ok(Version { major = major minor = minor patch = patch })
+}
+
+// Compares two versions by major, then minor, then patch.
+fn Compare(left Version, right Version) i32 {
+    const majorOrder = comparePart(left.major, right.major)
+    if majorOrder != 0 {
+        return majorOrder
+    }
+    const minorOrder = comparePart(left.minor, right.minor)
+    if minorOrder != 0 {
+        return minorOrder
+    }
+    comparePart(left.patch, right.patch)
+}
