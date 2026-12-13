@@ -64,3 +64,10 @@ FASE 7 (mutacion por modulo, validadores grandes):
 - Tests nuevos que matan supervivientes: test_mutation_killers_skill y test_mutation_killers_examples (DirectValidatorUnitTests) + aserciones directas _parse_scalar. Sin cambios de produccion.
 - Mutante equivalente detectado y descartado: "bool True->False" inicial con `or False` no cambiaba la semantica; corregido a `if False:` antes de puntuar.
 - Alcance del goal: BeautifulFoundation/ (repo SrDicov/BeautifulFoundation) -- skills, scripts, tests, docs. Confirmacion explicita del usuario pendiente a la fecha de esta fase; si el alcance pretendido era el toolchain padre, este goal queda acotado de mas y debe redefinirse.
+
+FASE 8 (publicacion final):
+- HEAD 8736776 ya estaba en origin/main (verificado con ls-remote: local == remote). Sin commits pendientes en BeautifulFoundation/.
+- Nuevo en esta fase: shims .opencode/commands/foundation-*.md versionados en el repo (fuente copiable a ~/.config/opencode/commands/) + seccion OpenCode en README.md con el procedimiento de instalacion (symlinks de skills + copia de shims). Identicos a los instalados globalmente (diff vacio).
+- Verificacion: check-skill 0/0; check-examples --lint 0/24; suite 32 tests OK.
+- OpenCode global: symlinks skills -> repo (HEAD), comandos en ~/.config/opencode/commands/; las tres skills cargan por mencion y por /<nombre> (FASE 3/4).
+- El repo padre foundation-lang tiene AGENTS.md modificado + AUDIT.md nuevo sin commitear (fuera del alcance publicado de este repo); no se subieron.

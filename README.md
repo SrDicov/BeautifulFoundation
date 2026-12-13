@@ -51,6 +51,26 @@ the three skills; it does not declare a remote MCP server.
 `.agents/plugins/marketplace.json` points at the same local plugin. Use your client's local
 marketplace command with this directory.
 
+### OpenCode
+
+OpenCode discovers skills in `~/.config/opencode/skills/` (global) or `.opencode/skills/`
+(project). Symlink or copy all three folders there. Skills load by mention or by the model
+deciding they are relevant; they do **not** by themselves create `/<name>` slash commands.
+For slash commands, also install the shims in `.opencode/commands/` (included in this repo):
+
+```sh
+mkdir -p ~/.config/opencode/skills ~/.config/opencode/commands
+for s in foundation-best-practices foundation-review foundation-port; do
+  ln -sfn "$PWD/skills/$s" ~/.config/opencode/skills/$s
+done
+cp .opencode/commands/foundation-*.md ~/.config/opencode/commands/
+```
+
+Then `/foundation-best-practices`, `/foundation-review` and `/foundation-port` appear in any
+OpenCode session (restart the TUI if it is already running). Per-project use works the same
+with `.opencode/skills/` + `.opencode/commands/` at the repo root; the shims in this
+repository's `.opencode/commands/` are the source to copy from.
+
 ## Use Foundation with a coding agent
 
 The Foundation SDK includes two local tools: `foundationc`, the compiler and linter, and
