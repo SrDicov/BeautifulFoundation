@@ -135,8 +135,9 @@ explicitly before writing the report; if the pattern is present, it must appear 
 
 - A `bool` parameter that selects behavior. Report it under **Consider**, and state that it is
   design advice, not an FCS finding.
-- A string built with `+` or `+=`. Report it under **Should fix** and recommend
-  `std.text.Builder` with an explicit `Finish` error path.
+- A string grown by repeated concatenation, such as appending in a loop. Recommend
+  `std.text.Builder` with an explicit `Finish` error path when that avoids repeated allocation.
+  A simple concatenation is fine.
 - An exported declaration without docs under Strict. Report each, and say that package-private
   declarations do not require docs so the fix stays on the public surface.
 - A numeric boundary written as a bare literal in a range check. Report it under **Consider**.

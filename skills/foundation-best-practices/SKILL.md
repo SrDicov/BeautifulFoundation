@@ -162,8 +162,8 @@ mutate it by accident.
 - Private by default: an ASCII uppercase initial exports, lowercase or `_` stays internal.
   Export only what a consumer needs; a public field is a promise. Widening visibility later is
   non-breaking, narrowing it is breaking. Keep invariant-bearing fields internal with a method.
-- Exported enums are closed. Adding a variant is a source-compatible change only for an
-  exhaustive consumer that you also update; treat it as a compatibility decision and document it.
+- Adding an exported enum variant breaks matches that enumerate the old cases. An unguarded
+  wildcard handles the new variant. Review the fallback and document the compatibility impact.
 - Contracts compose behavior. Seal a contract you do not want implemented outside the package by
   keeping its required methods package-private or by documenting it as internal.
 - Do not expose a native handle, raw pointer, or ABI struct through an ordinary package API when
@@ -256,8 +256,9 @@ caller can act.
 needs. Do not collapse failures to a message string. Use `std.errors.Many<E>` when several
 typed errors accumulate, and `std.errors.Coded<E>` when transport needs a stable code.
 
-**Destructors never fail, panic, or block.** A custom `fn drop(&self) void` releases resources
-best-effort. Provide an explicit `fn Close($self) Result<void, E>` when teardown can fail.
+**Keep destructors best-effort.** `fn drop(&self) void` cannot return an error. Avoid blocking
+work and panic, which terminates without unwinding. Use `fn Close($self) Result<void, E>`
+for fallible teardown.
 
 ## 6. Everyday idioms
 
