@@ -71,3 +71,11 @@ FASE 8 (publicacion final):
 - Verificacion: check-skill 0/0; check-examples --lint 0/24; suite 32 tests OK.
 - OpenCode global: symlinks skills -> repo (HEAD), comandos en ~/.config/opencode/commands/; las tres skills cargan por mencion y por /<nombre> (FASE 3/4).
 - El repo padre foundation-lang tiene AGENTS.md modificado + AUDIT.md nuevo sin commitear (fuera del alcance publicado de este repo); no se subieron.
+
+FASE 9 (post-merge PR #1):
+- PR #1 mergeado upstream del repo hijo: merge commit 77ae4a4 (c39c652), 5 archivos docs. Local sincronizado con ff-only, sin conflictos.
+- Verificacion completa en HEAD 77ae4a4: check-skill 0/0; check-examples --lint 0/24; check-lints 15/9; suite 32 tests OK; examples/*.fn (4) check OK.
+- Consistencia residual detectada y NO corregida por ser criterio del autor: foundation-review SKILL.md:111 conserva "repeated +/+= -> Builder" y :138-140 el criterio nuevo en High-signal checks. No contradicen (ambos exigen repeticion); queda como nota, no como error.
+- GitHub: 0 issues, unico PR #1 MERGED. Sin errores abiertos.
+- OpenCode: /foundation-best-practices y /foundation-port rc=0; /foundation-review tardo >120s en la 1a corrida (modelo gratuito lento, leyendo tests/reference) y respondio rc=0 al reintento con 420s. Sin cuelgue reproducible.
+- best-practices SKILL.md: 24687 bytes totales con frontmatter; el guardian de 24000 aplica al cuerpo (frontmatter excluido en check-skill) y pasa 0/0.
