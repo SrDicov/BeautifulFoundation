@@ -33,3 +33,9 @@ FASE 2 (comparacion homogenea + sanitizers):
 - ASan/UBSan C: foundationc compilado con FOUNDATION_BUILD_FUZZERS=ON + Clang 21.1.8 (/tmp/opencode/bf-asan-build/foundationc, simbolos __asan_* presentes);
   check-examples --lint sobre 24 bloques -> 0 errors rc=0 sin reportes ASan/UBSan (stderr vacio). TSan NO VERIFICADO: requiere FOUNDATION_OPENSSL_TSAN=ON + OpenSSL, fuera del path de fuzzers del CMake.
 - Mutation: mutmut no instalado; NO VERIFICADO (sin cambio de codigo de produccion en esta fase, solo tests + baseline).
+
+FASE 3 (instalacion OpenCode verificada):
+- Symlinks ~/.config/opencode/skills/{foundation-best-practices,foundation-review,foundation-port} -> skills/ del repo (HEAD 0da6de9).
+- opencode run v2.5.1 (sin flag --skill; carga por mencion): las 3 skills cargan y responden OK con subq-savant-1.4-free; best-practices tambien OK con muse-ember-1.1-free.
+- Sonda funcional: codigo Foundation valido (fn add_one(x i32) i32) compila/ejecuta rc=0 y lint strict rc=0 con foundationc 1.2.3.
+- Cobertura homogenea final: base 2793dd1 64.73%/54.94% -> HEAD 77.76%/69.57% (+13.03pp/+14.63pp). Suite 30 tests OK.
