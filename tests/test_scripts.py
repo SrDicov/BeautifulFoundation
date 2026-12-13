@@ -157,6 +157,18 @@ class CheckSkillExtraTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, result.stdout)
             self.assertIn("does not resolve", result.stdout)
 
+    def test_huge_integer_scalar_is_a_typed_error_not_a_crash(self):
+        with Workspace() as tree:
+            skill = tree / "skills" / "foundation-review" / "SKILL.md"
+            skill.write_text(
+                "---\nname: " + "9" * 5000 + "\ndescription: x\n---\nbody\n",
+                encoding="utf-8",
+            )
+            result = run([sys.executable, str(tree / "scripts" / "check-skill.py"), str(tree)])
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertIn("SKILL.md", result.stdout)
+
     def test_oversized_skill_body_fails(self):
         with Workspace() as tree:
             skill = tree / "skills" / "foundation-review" / "SKILL.md"

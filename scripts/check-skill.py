@@ -244,7 +244,10 @@ class YamlParser:
         if raw[0] in "'\"":
             return _parse_quoted(raw, line_no)
         if re.fullmatch(r"-?(0|[1-9]\d*)", raw):
-            return int(raw)
+            try:
+                return int(raw)
+            except ValueError:
+                raise YamlError(line_no, "integer literal too large")
         return raw
 
 

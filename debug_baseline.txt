@@ -1,0 +1,15 @@
+BeautifulFoundation debug baseline
+date=2026-12-13T01:08:32-04:00
+head=2793dd1 commits=3
+foundationc=foundationc 1.2.3 python=Python 3.14.10
+suite: python3 -m unittest discover -s tests -> Ran 23 tests OK (with FOUNDATIONC), 14 skip without compiler per docs/verification.md
+check-skill P50=88ms P99=89ms childRSSmax=18MiB n=5 rc=0
+check-examples-lint P50=1044ms P99=1149ms childRSSmax=29MiB n=5 rc=0 (24 blocks, 0 skipped)
+check-lints P50=357ms P99=358ms childRSSmax=30MiB n=5 rc=0 (15 findings, 9 rules)
+coverage: NO VERIFICADO (coverage.py no instalado)
+sanitizers: NO VERIFICADO en Python (gcc/clang/valgrind presentes, no aplicados a parsers .py)
+fuzzers: NO VERIFICADO (afl-fuzz/hypothesis ausentes; solo probes dirigidos)
+mutation: NO VERIFICADO (cargo-mutants ausente, no aplica)
+probes: README roto rc=1, YAML dup flow rc=1, SKILL>24k rc=1, clean rc=0
+
+POST-FIX: huge-int scalar -> YamlError 'integer literal too large' (rc=1, no traceback); test_huge_integer_scalar_is_a_typed_error_not_a_crash added; suite 24 tests OK; check-examples 24 blocks OK; fuzz-lite 10/10 sin crash; check-skill P50=86ms (antes 88ms).
