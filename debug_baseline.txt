@@ -13,3 +13,14 @@ mutation: NO VERIFICADO (cargo-mutants ausente, no aplica)
 probes: README roto rc=1, YAML dup flow rc=1, SKILL>24k rc=1, clean rc=0
 
 POST-FIX: huge-int scalar -> YamlError 'integer literal too large' (rc=1, no traceback); test_huge_integer_scalar_is_a_typed_error_not_a_crash added; suite 24 tests OK; check-examples 24 blocks OK; fuzz-lite 10/10 sin crash; check-skill P50=86ms (antes 88ms).
+
+FASE 1 (evidencia de terminacion):
+- Cobertura (coverage 7.18.0, venv /tmp/opencode/bf-venv, forzando sys.executable al venv para trazar subprocesos):
+  antes NO VERIFICADO -> ahora 64% lineas (708/1027), 55% ramas. Por archivo: _common 69%, check-examples 62%, check-skill 65%.
+- Sanitizer-equivalente: valgrind -q --leak-check=full sobre check-skill.py -> rc=0, sin ERROR SUMMARY ni Invalid*.
+  ASan/UBSan/TSan de C no aplican a Python; NO VERIFICADO para codigo C del toolchain padre (fuera de alcance).
+- Fuzz: Hypothesis 250 ejemplos (frontmatter mutado) 0 crashes; mutacion de bytes check-skill 300 iter 0 crashes/0 hangs;
+  mutacion check-examples 120 iter 0 crashes/0 hangs. Antes: 10 casos dirigidos, 1 crash (UTF-8).
+- Bug 2 (UTF-8 invalido): check-skill 284/300 crashes -> _read captura UnicodeDecodeError -> 'invalid UTF-8'; test permanente.
+- Bug 3 (UTF-8 invalido): check-examples 112/120 crashes -> find_blocks/full_example/load_harness tipados; test permanente.
+- Suite: 26 tests OK. check-skill P50=87ms P99=90ms; check-examples P50=1041ms P99=1069ms. Sin deps nuevas en el repo.

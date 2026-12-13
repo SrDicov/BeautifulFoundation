@@ -80,10 +80,14 @@ def doc_files(root: Path) -> List[Path]:
     return sorted(found)
 
 
-def find_blocks(root: Path, path: Path) -> List[Block]:
+def find_blocks(root: Path, path: Path) -> Tuple[List[Block], List[Problem]]:
     """Return the ```foundation blocks in one markdown file."""
     blocks: List[Block] = []
-    lines = path.read_text(encoding="utf-8").split("\n")
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        return [], [Problem(rel(root, path), 1, "error", "invalid UTF-8: %s" % exc)]
+    lines = raw.split("\n")
     fence: Optional[str] = None
     is_foundation = False
     start = 0
@@ -111,18 +115,23 @@ def find_blocks(root: Path, path: Path) -> List[Block]:
             fence = None
             continue
         body.append(text)
-    return blocks
+    return blocks, []
 
 
-def full_example(root: Path, path: Path) -> Block:
-    text = path.read_text(encoding="utf-8")
+def full_example(root: Path, path: Path) -> Tuple[Block, List[Problem]]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        return Block(path=rel(root, path), line=1, index=1, code="", skip="invalid UTF-8"), [
+            Problem(rel(root, path), 1, "error", "invalid UTF-8: %s" % exc)
+        ]
     return Block(
         path=rel(root, path),
         line=1,
         index=1,
         code=text,
         template=CODE,
-    )
+    ), []
 
 
 def as_text(value: Any) -> str:
@@ -290,9 +299,9 @@ def check_repo(root: Path, compiler: str, lint: bool = False) -> Tuple[List[Prob
     full_paths = {p.resolve() for p in root.glob("examples/*.fn")}
     for path in doc_files(root):
         if path.resolve() in full_paths:
-            blocks.append(full_example(root, path))
+            block, found = full_example(root, path); blocks.append(block); problems.extend(found)
         else:
-            blocks.extend(find_blocks(root, path))
+            found_blocks, found = find_blocks(root, path); blocks.extend(found_blocks); problems.extend(found)
     problems.extend(apply_harness(root, blocks, harness))
     to_check = [b for b in blocks if b.skip is None]
     skipped = len(blocks) - len(to_check)
@@ -329,7 +338,10 @@ def load_harness(root: Path) -> Tuple[Dict[str, Any], List[Problem]]:
     if not path.exists():
         return {}, []
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except UnicodeDecodeError as exc:
+            return {}, [Problem(HARNESS.as_posix(), 1, "error", "invalid UTF-8: %s" % exc)]
     except ValueError as exc:
         return {}, [Problem(HARNESS.as_posix(), getattr(exc, "lineno", 1), "error", "invalid JSON: %s" % exc)]
     if not isinstance(data, dict):

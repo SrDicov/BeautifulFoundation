@@ -169,6 +169,17 @@ class CheckSkillExtraTests(unittest.TestCase):
             self.assertNotIn("Traceback", result.stderr)
             self.assertIn("SKILL.md", result.stdout)
 
+    def test_invalid_utf8_is_a_typed_error_not_a_crash(self):
+        with Workspace() as tree:
+            skill = tree / "skills" / "foundation-review" / "SKILL.md"
+            data = bytearray(skill.read_bytes())
+            data[143] = 0xA7
+            skill.write_bytes(bytes(data))
+            result = run([sys.executable, str(tree / "scripts" / "check-skill.py"), str(tree)])
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertIn("invalid UTF-8", result.stdout)
+
     def test_oversized_skill_body_fails(self):
         with Workspace() as tree:
             skill = tree / "skills" / "foundation-review" / "SKILL.md"
@@ -275,6 +286,32 @@ class CheckExamplesTests(unittest.TestCase):
             self.assertIn("references/errors.md:%d:" % expected, result.stdout)
             self.assertIn("FCS2001", result.stdout)
             self.assertIn("lint:", result.stdout)
+
+
+class CheckExamplesUtf8Tests(unittest.TestCase):
+    def setUp(self):
+        self.compiler = foundationc()
+        if not self.compiler:
+            self.skipTest("foundationc not found; set FOUNDATIONC")
+
+    def test_invalid_utf8_example_is_a_typed_error_not_a_crash(self):
+        with Workspace() as tree:
+            source = tree / "examples" / "hello.fn"
+            data = bytearray(source.read_bytes())
+            data[2] = 0xF4
+            source.write_bytes(bytes(data))
+            result = run(
+                [
+                    sys.executable,
+                    str(tree / "scripts" / "check-examples.py"),
+                    str(tree),
+                    "--foundationc",
+                    self.compiler,
+                ]
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertIn("invalid UTF-8", result.stdout)
 
 
 class CheckLintsTests(unittest.TestCase):
