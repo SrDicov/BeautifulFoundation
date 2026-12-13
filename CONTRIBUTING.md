@@ -8,9 +8,9 @@ conventions keep the skills consistent and trustworthy.
 The skills synthesize Foundation's own material; they are not a list of opinions. Each rule you add
 or change must trace to one of these, or to a source of similar weight:
 
-- the [Language 1 specification](../docs/language.md),
-- the [Foundation Code Standard](../docs/foundation-code-standard.md),
-- the [linter](../docs/linter.md), [formatter](../docs/formatter.md), or compiler behavior,
+- the [Language 1 specification](https://github.com/mirkobrombin/foundation-lang/blob/main/docs/language.md),
+- the [Foundation Code Standard](https://github.com/mirkobrombin/foundation-lang/blob/main/docs/foundation-code-standard.md),
+- the [linter](https://github.com/mirkobrombin/foundation-lang/blob/main/docs/linter.md), [formatter](https://github.com/mirkobrombin/foundation-lang/blob/main/docs/formatter.md), or compiler behavior,
 - the standard library source under `std/`.
 
 Link the source in your pull request. If two sources disagree, say which one you followed and why.
@@ -32,9 +32,8 @@ Link the source in your pull request. If two sources disagree, say which one you
   `skills/foundation-best-practices/references/` and the matching FCS code in `lints/check`.
 - **Every Foundation block in the skills and docs must compile and pass Strict lint.**
   `scripts/check-examples.py --lint` compiles each block and lints it with
-  `foundationc lint --profile strict`; the harness in `scripts/examples.json` gives a fragment its
-  prelude. No block is skipped: a fragment becomes a complete example or is fenced as `text` when
-  its names are placeholders. Keep the harness `first_line` guards in sync with the prose.
+  `foundationc lint --profile strict`. No block needs a prelude or a skip: every fragment is a
+  complete example, or fenced as `text` when its names are placeholders.
 - **Every recommended FCS rule must fire in the fixture.** `scripts/check-lints.sh` fails when a
   rule in `lints/fcs.package` has no `// expect: FCSxxxx` marker, when a marker does not fire, when
   the fixture reports an unexpected finding, or when the profile does not promote the rule to an

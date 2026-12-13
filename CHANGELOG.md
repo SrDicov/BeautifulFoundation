@@ -39,5 +39,5 @@ All notable changes to BeautifulFoundation are documented here. The format follo
   every eval gap closed except Bevy/ECS; a test fails if the audit stops naming a vendored skill,
   reference, eval case, or component.
 
-[Unreleased]: https://github.com/mirkobrombin/foundation-lang/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/mirkobrombin/foundation-lang/releases/tag/v0.1.0
+[Unreleased]: https://github.com/SrDicov/BeautifulFoundation/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/SrDicov/BeautifulFoundation/releases/tag/v0.1.0

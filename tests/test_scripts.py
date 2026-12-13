@@ -21,6 +21,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+from _common import foundationc_path as foundationc  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 PARENT = ROOT.parent
 SKILL = ROOT / "scripts" / "check-skill.py"
@@ -32,16 +35,9 @@ def run(args, cwd=ROOT, env=None):
     merged = os.environ.copy()
     if env:
         merged.update(env)
-    return subprocess.run(args, cwd=cwd, env=merged, capture_output=True, text=True)
+    return subprocess.run(args, cwd=cwd, env=merged, capture_output=True, text=True, timeout=300)
 
 
-def foundationc():
-    for candidate in (os.environ.get("FOUNDATIONC"), shutil.which("foundationc")):
-        if candidate and Path(candidate).is_file():
-            return candidate
-        if candidate and shutil.which(candidate):
-            return shutil.which(candidate)
-    return None
 
 
 class Workspace:
@@ -50,7 +46,7 @@ class Workspace:
     def __enter__(self):
         self.path = Path(tempfile.mkdtemp(prefix=".bf-test-", dir=str(PARENT)))
         target = self.path / "BeautifulFoundation"
-        shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git"))
         return target
 
     def __exit__(self, *exc):
@@ -137,6 +133,42 @@ class CheckSkillTests(unittest.TestCase):
             self.assertIn("references/missing.md", result.stdout)
 
 
+class CheckSkillExtraTests(unittest.TestCase):
+    def test_duplicate_flow_key_fails(self):
+        with Workspace() as tree:
+            skill = tree / "skills" / "foundation-best-practices" / "SKILL.md"
+            skill.write_text(
+                skill.read_text(encoding="utf-8").replace(
+                    "name: foundation-best-practices", "name: {name: a, name: b}"
+                ),
+                encoding="utf-8",
+            )
+            result = run([sys.executable, str(tree / "scripts" / "check-skill.py"), str(tree)])
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("duplicate key", result.stdout)
+
+    def test_broken_agents_marketplace_fails(self):
+        with Workspace() as tree:
+            market = tree / ".agents" / "plugins" / "marketplace.json"
+            data = json.loads(market.read_text(encoding="utf-8"))
+            data["plugins"][0]["source"]["path"] = "./missing"
+            market.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            result = run([sys.executable, str(tree / "scripts" / "check-skill.py"), str(tree)])
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("does not resolve", result.stdout)
+
+    def test_oversized_skill_body_fails(self):
+        with Workspace() as tree:
+            skill = tree / "skills" / "foundation-review" / "SKILL.md"
+            skill.write_text(
+                skill.read_text(encoding="utf-8") + "\n" + ("x" * 20000),
+                encoding="utf-8",
+            )
+            result = run([sys.executable, str(tree / "scripts" / "check-skill.py"), str(tree)])
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("24000", result.stdout)
+
+
 class CheckExamplesTests(unittest.TestCase):
     def setUp(self):
         self.compiler = foundationc()
@@ -195,7 +227,7 @@ class CheckExamplesTests(unittest.TestCase):
             self.assertIn("FCS2001", result.stdout)
             self.assertIn("lint:", result.stdout)
 
-    def test_strict_lint_maps_markdown_line_on_prelude_block(self):
+    def test_strict_lint_maps_markdown_line_on_inlined_block(self):
         with Workspace() as tree:
             doc = tree / "skills" / "foundation-best-practices" / "references" / "errors.md"
             text = doc.read_text(encoding="utf-8")
@@ -206,7 +238,7 @@ class CheckExamplesTests(unittest.TestCase):
                 "}\n"
                 "```"
             )
-            self.assertEqual(text.count(anchor), 1, "block #1 anchor must be unique")
+            self.assertEqual(text.count(anchor), 1, "anchor must be unique")
             text = text.replace(
                 anchor,
                 anchor.replace("\n```", "\n\nfn UndocumentedForTest() i32 {\n    0\n}\n```"),

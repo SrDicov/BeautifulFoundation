@@ -1,7 +1,7 @@
 # Beautiful Foundation
 
 Three [Agent Skills](https://agentskills.io) that teach coding agents to write, review, and port
-idiomatic [Foundation Language 1](../docs/language.md), plus a drop-in Foundation Code Standard
+idiomatic [Foundation Language 1](https://github.com/mirkobrombin/foundation-lang/blob/main/docs/language.md), plus a drop-in Foundation Code Standard
 (FCS) lint profile.
 
 - **`foundation-best-practices`** loads whenever an agent writes or changes Foundation code:
@@ -16,10 +16,10 @@ idiomatic [Foundation Language 1](../docs/language.md), plus a drop-in Foundatio
 The guidance is distilled from Foundation's own material, with a condensed digest bundled in the
 skill so an agent can consult the original reasoning:
 
-- the [Foundation Language 1 specification](../docs/language.md),
-- the [Foundation Code Standard](../docs/foundation-code-standard.md),
-- the [linter](../docs/linter.md) and [formatter](../docs/formatter.md),
-- the [compiler architecture](../docs/architecture.md) and the language's standard library.
+- the [Foundation Language 1 specification](https://github.com/mirkobrombin/foundation-lang/blob/main/docs/language.md),
+- the [Foundation Code Standard](https://github.com/mirkobrombin/foundation-lang/blob/main/docs/foundation-code-standard.md),
+- the [linter](https://github.com/mirkobrombin/foundation-lang/blob/main/docs/linter.md) and [formatter](https://github.com/mirkobrombin/foundation-lang/blob/main/docs/formatter.md),
+- the [compiler architecture](https://github.com/mirkobrombin/foundation-lang/blob/main/docs/architecture.md) and the language's standard library.
 
 Where they disagree, the skill follows the documented language contract.
 

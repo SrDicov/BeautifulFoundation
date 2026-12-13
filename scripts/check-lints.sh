@@ -43,11 +43,11 @@ DIAG = re.compile(r"^(?P<path>.+?):(?P<line>\d+):(?P<col>\d+): "
 
 def marker_line(path: Path, number: int) -> int:
     """A trailing marker marks its line; a comment-only marker marks the next code line."""
-    line = path.read_text().splitlines()[number - 1]
+    lines = path.read_text().splitlines()
+    line = lines[number - 1]
     before = line.split("// expect:", 1)[0].strip()
     if before:
         return number
-    lines = path.read_text().splitlines()
     for later in range(number, len(lines)):
         stripped = lines[later].strip()
         if stripped and not stripped.startswith("//"):

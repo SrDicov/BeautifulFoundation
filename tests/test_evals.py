@@ -24,22 +24,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+from _common import foundationc_path as foundationc  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "skills"
 REFERENCE = ROOT / "tests" / "reference"
 
 
 def run(args, cwd):
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=300)
 
 
-def foundationc():
-    for candidate in (os.environ.get("FOUNDATIONC"), shutil.which("foundationc")):
-        if candidate and Path(candidate).is_file():
-            return candidate
-        if candidate and shutil.which(candidate):
-            return shutil.which(candidate)
-    return None
 
 
 def toolchain(test, cwd):

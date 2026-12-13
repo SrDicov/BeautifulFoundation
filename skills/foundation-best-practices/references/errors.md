@@ -14,6 +14,15 @@ Pick one mechanism per situation and let the type say which one.
 an error. Use `match` to read it:
 
 ```foundation
+// Why a configured port is rejected.
+enum ConfigError {
+    // No port was configured.
+    MissingPort
+
+    // The configured value is outside 1 through 65535.
+    PortOutOfRange(value i32)
+}
+
 fn portFromOption(configured Option<i32>) Result<i32, ConfigError> {
     const port = match configured {
         Some(value): value
@@ -82,6 +91,15 @@ fn checkedPort(configured Result<i32, ConfigError>) Result<i32, ConfigError> {
 `match` is exhaustive and evaluates its scrutinee once. Bind the payload and handle it:
 
 ```foundation
+// Why a configured port is rejected.
+enum ConfigError {
+    // No port was configured.
+    MissingPort
+
+    // The configured value is outside 1 through 65535.
+    PortOutOfRange(value i32)
+}
+
 fn describe(value Result<i32, ConfigError>) String {
     match value {
         Ok(number): "number"

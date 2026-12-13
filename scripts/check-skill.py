@@ -7,12 +7,15 @@ Stdlib only, Python 3.9+. Exit 1 on any error. Warnings do not fail.
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import re
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from _common import Problem, format_problem, plural, rel
 
 ALLOWED_FRONTMATTER = {
     "name",
@@ -46,58 +49,6 @@ MAX_NAME = 64
 MAX_DESC = 1024
 MAX_COMPAT = 500
 MAX_BODY_LINES = 500
-
-# The portable plugin.json read by Codex and the ChatGPT / Codex Plugins
-# Directory. Limits are from developers.openai.com/plugins/deploy/submission;
-# the four URLs are required by the directory's upload check.
-PORTABLE_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
-PORTABLE_KEYS = {
-    "$schema",
-    "name",
-    "version",
-    "description",
-    "author",
-    "homepage",
-    "repository",
-    "license",
-    "keywords",
-    "extensions",
-}
-PORTABLE_NAME_RE = re.compile(r"^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")
-OPENAI_TEXT_LIMITS = (
-    ("displayName", 30),
-    ("shortDescription", 30),
-    ("longDescription", 4000),
-    ("developerName", 80),
-    ("category", 80),
-)
-OPENAI_URL_KEYS = ("websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL")
-OPENAI_ICON_KEYS = ("composerIcon", "logo", "composerIconDark", "logoDark")
-# mcp.json, the plugin's MCP server declaration. A public submission needs one
-# remote server with no headers, and its first review needs exactly 5 positive
-# and 3 negative test cases in extensions.com.openai.review.test_cases.
-MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
-REVIEW_CASE_COUNTS = (("positive", 5), ("negative", 3))
-REVIEW_CASE_FIELDS = {
-    "positive": ("description", "prompt", "tools_triggered", "expected_behavior"),
-    "negative": ("description", "prompt"),
-}
-OPENAI_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
-HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
-MAX_OPENAI_IMAGE_BYTES = 5 * 1024 * 1024
-MIN_ICON_SIDE = 48
-MAX_CAPABILITIES = 20
-MAX_CAPABILITY = 120
-MAX_PROMPTS = 3
-MAX_PROMPT = 128
-
-
-@dataclass(frozen=True)
-class Problem:
-    path: str
-    line: int
-    level: str
-    message: str
 
 
 class YamlError(Exception):
@@ -308,6 +259,8 @@ class YamlParser:
             return result
         for part in _split_flow(inner):
             key, rest = self._split_key(part.strip(), line_no)
+            if key in result:
+                raise YamlError(line_no, "duplicate key %s" % key)
             result[key] = self._parse_scalar(rest.strip(), line_no)
         return result
 
@@ -422,24 +375,12 @@ def split_frontmatter(text: str) -> Tuple[Optional[str], str, int]:
     return fm, body, body_start
 
 
-def rel(root: Path, path: Path) -> str:
-    try:
-        return path.resolve().relative_to(root.resolve()).as_posix()
-    except ValueError:
-        return path.as_posix()
-
-
-def format_problem(problem: Problem) -> str:
-    prefix = "warning: " if problem.level == "warning" else ""
-    return "%s:%d: %s%s" % (problem.path, problem.line, prefix, problem.message)
 
 
 def summary_line(problems: Sequence[Problem]) -> str:
     errors = sum(1 for p in problems if p.level == "error")
     warnings = sum(1 for p in problems if p.level == "warning")
-    err_word = "error" if errors == 1 else "errors"
-    warn_word = "warning" if warnings == 1 else "warnings"
-    return "%d %s, %d %s" % (errors, err_word, warnings, warn_word)
+    return "%s, %s" % (plural(errors, "error"), plural(warnings, "warning"))
 
 
 class Checker:
@@ -466,9 +407,7 @@ class Checker:
         name, version = self._check_plugin_files(plugin, market)
         if version:
             self._check_changelog(changelog, version)
-        portable = self.root / "plugin.json"
-        if portable.is_file():
-            self._check_portable_plugin(portable, name, version)
+        self._check_agents_marketplace(name)
         skills = self._skill_dirs()
         if not skills:
             self.add(self.root / "skills", 1, "no SKILL.md found under skills/")
@@ -482,6 +421,35 @@ class Checker:
             self._check_skill(skill_dir)
         self.problems.sort(key=lambda p: (p.path, p.line, p.level, p.message))
         return self.problems
+
+    def _check_agents_marketplace(self, plugin_name: Optional[str]) -> None:
+        path = self.root / ".agents" / "plugins" / "marketplace.json"
+        data = self._load_json(path)
+        if not isinstance(data, dict):
+            if data is not None:
+                self.add(path, 1, "must be a JSON object")
+            return
+        if plugin_name and data.get("name") != plugin_name:
+            self.add(
+                path,
+                _json_key_line(path, "name"),
+                "marketplace name %r does not match %r in plugin.json"
+                % (data.get("name"), plugin_name),
+            )
+        plugins = data.get("plugins")
+        if not isinstance(plugins, list) or not plugins:
+            self.add(path, 1, "missing plugins list")
+            return
+        for entry in plugins:
+            if not isinstance(entry, dict):
+                continue
+            if plugin_name and entry.get("name") != plugin_name:
+                self.add(path, 1, "plugin name %r does not match %r in plugin.json" % (entry.get("name"), plugin_name))
+            source = entry.get("source")
+            if isinstance(source, dict) and source.get("path"):
+                target = (self.root / source["path"]).resolve()
+                if not target.is_dir() or not (target / ".claude-plugin" / "plugin.json").is_file():
+                    self.add(path, 1, "source path %r does not resolve to this plugin" % source["path"])
 
     def _skill_dirs(self) -> List[Path]:
         base = self.root / "skills"
@@ -584,248 +552,6 @@ class Checker:
                             % (entry_name, plugin_name),
                         )
         return plugin_name, version if isinstance(version, str) else None
-
-    def _check_portable_plugin(
-        self, path: Path, name: Optional[str], version: Optional[str]
-    ) -> None:
-        data = self._load_json(path)
-        if not isinstance(data, dict):
-            if data is not None:
-                self.add(path, 1, "must be a JSON object")
-            return
-        for key in sorted(set(data) - PORTABLE_KEYS):
-            self.add(
-                path, _json_key_line(path, key), "key %r is not in the schema" % key
-            )
-        if data.get("$schema") != PORTABLE_SCHEMA:
-            self.add(
-                path,
-                _json_key_line(path, "$schema"),
-                "$schema must be %s" % PORTABLE_SCHEMA,
-            )
-        portable_name = data.get("name")
-        if not isinstance(portable_name, str) or not PORTABLE_NAME_RE.match(
-            portable_name
-        ):
-            self.add(
-                path, _json_key_line(path, "name"), "name %r is not valid" % portable_name
-            )
-        elif name and portable_name != name:
-            self.add(
-                path,
-                _json_key_line(path, "name"),
-                "name %r does not match %r in .claude-plugin/plugin.json"
-                % (portable_name, name),
-            )
-        if version and data.get("version") != version:
-            self.add(
-                path,
-                _json_key_line(path, "version"),
-                "version %r does not match %r in .claude-plugin/plugin.json"
-                % (data.get("version"), version),
-            )
-        extensions = data.get("extensions")
-        openai = extensions.get("com.openai") if isinstance(extensions, dict) else None
-        if not isinstance(openai, dict):
-            self.add(path, 1, "missing extensions.com.openai")
-            return
-        interface = openai.get("interface")
-        if not isinstance(interface, dict):
-            self.add(path, 1, "missing extensions.com.openai.interface")
-            return
-        self._check_openai_interface(path, interface)
-        mcp = path.parent / "mcp.json"
-        has_mcp = mcp.is_file()
-        if has_mcp:
-            self._check_mcp_declaration(mcp)
-        review = openai.get("review")
-        if review is not None or has_mcp:
-            self._check_review_cases(path, review, require_counts=has_mcp)
-
-    def _check_mcp_declaration(self, path: Path) -> None:
-        data = self._load_json(path)
-        if not isinstance(data, dict):
-            if data is not None:
-                self.add(path, 1, "must be a JSON object")
-            return
-        extra = sorted(set(data) - {"$schema", "mcpServers"})
-        if extra:
-            self.add(path, 1, "mcp.json has unknown keys: %s" % ", ".join(extra))
-        if data.get("$schema") != MCP_SCHEMA:
-            self.add(
-                path, _json_key_line(path, "$schema"), "$schema must be %s" % MCP_SCHEMA
-            )
-        servers = data.get("mcpServers")
-        if not isinstance(servers, dict) or len(servers) != 1:
-            self.add(
-                path,
-                _json_key_line(path, "mcpServers"),
-                "mcpServers must declare exactly one server",
-            )
-            return
-        for server_name, server in servers.items():
-            line = _json_key_line(path, server_name)
-            if not isinstance(server, dict):
-                self.add(path, line, "server %r must be an object" % server_name)
-                continue
-            extra = sorted(set(server) - {"type", "url", "headers"})
-            if extra:
-                self.add(
-                    path,
-                    line,
-                    "server %r has unknown keys: %s" % (server_name, ", ".join(extra)),
-                )
-            if server.get("type") != "streamable-http":
-                self.add(
-                    path, line, "server %r must have type streamable-http" % server_name
-                )
-            url = server.get("url")
-            if not isinstance(url, str) or not url.startswith("https://"):
-                self.add(path, line, "server %r url must be HTTPS" % server_name)
-            if server.get("headers"):
-                self.add(
-                    path,
-                    line,
-                    "server %r must not set headers; public submission rejects them"
-                    % server_name,
-                )
-
-    def _check_review_cases(
-        self, path: Path, review: Any, require_counts: bool
-    ) -> None:
-        line = _json_key_line(path, "review")
-        cases = review.get("test_cases") if isinstance(review, dict) else None
-        if not isinstance(cases, dict):
-            self.add(
-                path,
-                line,
-                "extensions.com.openai.review.test_cases is required with mcp.json",
-            )
-            return
-        for kind, count in REVIEW_CASE_COUNTS:
-            items = cases.get(kind)
-            if not isinstance(items, list):
-                self.add(path, line, "review.test_cases.%s must be a list" % kind)
-                continue
-            if require_counts and len(items) != count:
-                self.add(
-                    path,
-                    line,
-                    "review.test_cases.%s has %d cases; review needs exactly %d"
-                    % (kind, len(items), count),
-                )
-            for index, item in enumerate(items, 1):
-                fields = item if isinstance(item, dict) else {}
-                missing = [
-                    key
-                    for key in REVIEW_CASE_FIELDS[kind]
-                    if not isinstance(fields.get(key), str) or not fields[key].strip()
-                ]
-                if missing:
-                    self.add(
-                        path,
-                        line,
-                        "review.test_cases.%s[%d] is missing %s"
-                        % (kind, index, ", ".join(missing)),
-                    )
-
-    def _check_openai_interface(self, path: Path, interface: Dict[str, Any]) -> None:
-        for key, limit in OPENAI_TEXT_LIMITS:
-            value = interface.get(key)
-            if not isinstance(value, str) or not value.strip():
-                self.add(path, 1, "interface.%s is required" % key)
-            elif len(value) > limit:
-                self.add(
-                    path,
-                    _json_key_line(path, key),
-                    "interface.%s is %d characters; the limit is %d"
-                    % (key, len(value), limit),
-                )
-        for key in OPENAI_URL_KEYS:
-            value = interface.get(key)
-            if value is None:
-                self.add(path, 1, "interface.%s is required" % key)
-                continue
-            if not isinstance(value, str) or not value.startswith("https://"):
-                self.add(
-                    path,
-                    _json_key_line(path, key),
-                    "interface.%s must be an HTTPS URL" % key,
-                )
-        capabilities = interface.get("capabilities")
-        if not isinstance(capabilities, list):
-            self.add(path, 1, "interface.capabilities must be a list")
-        else:
-            if len(capabilities) > MAX_CAPABILITIES:
-                self.add(
-                    path,
-                    _json_key_line(path, "capabilities"),
-                    "interface.capabilities has %d items; the limit is %d"
-                    % (len(capabilities), MAX_CAPABILITIES),
-                )
-            for item in capabilities:
-                if not isinstance(item, str) or len(item) > MAX_CAPABILITY:
-                    self.add(
-                        path,
-                        _json_key_line(path, "capabilities"),
-                        "each capability must be a string of at most %d characters"
-                        % MAX_CAPABILITY,
-                    )
-        prompts = interface.get("defaultPrompt")
-        if prompts is not None:
-            if isinstance(prompts, str):
-                prompts = [prompts]
-            if (
-                not isinstance(prompts, list)
-                or len(prompts) > MAX_PROMPTS
-                or len(set(map(str, prompts))) != len(prompts)
-                or any(not isinstance(p, str) or len(p) > MAX_PROMPT for p in prompts)
-            ):
-                self.add(
-                    path,
-                    _json_key_line(path, "defaultPrompt"),
-                    "interface.defaultPrompt must be up to %d unique strings of at "
-                    "most %d characters" % (MAX_PROMPTS, MAX_PROMPT),
-                )
-        for key in ("brandColor", "brandColorDark"):
-            value = interface.get(key)
-            if value is None:
-                continue
-            if not isinstance(value, str) or not HEX_COLOR_RE.match(value):
-                self.add(
-                    path, _json_key_line(path, key), "interface.%s must be #RRGGBB" % key
-                )
-        for key in OPENAI_ICON_KEYS:
-            value = interface.get(key)
-            if value is None:
-                if key in ("composerIcon", "logo"):
-                    self.add(path, 1, "interface.%s is required" % key)
-                continue
-            self._check_openai_icon(path, key, value)
-
-    def _check_openai_icon(self, path: Path, key: str, value: Any) -> None:
-        line = _json_key_line(path, key)
-        if not isinstance(value, str) or not value.startswith("./"):
-            self.add(path, line, "interface.%s must be a ./ path in the plugin" % key)
-            return
-        image = (path.parent / value).resolve()
-        if path.parent.resolve() not in image.parents or not image.is_file():
-            self.add(path, line, "interface.%s: %s not found" % (key, value))
-            return
-        if image.suffix.lower() not in OPENAI_IMAGE_SUFFIXES:
-            self.add(path, line, "interface.%s must be PNG, JPEG, WebP, or SVG" % key)
-        if image.stat().st_size > MAX_OPENAI_IMAGE_BYTES:
-            self.add(path, line, "interface.%s is larger than 5 MiB" % key)
-        size = _png_size(image)
-        if size is not None:
-            width, height = size
-            if width != height or width < MIN_ICON_SIDE:
-                self.add(
-                    path,
-                    line,
-                    "interface.%s is %dx%d; icons must be square and at least %dpx"
-                    % (key, width, height, MIN_ICON_SIDE),
-                )
 
     def _load_json(self, path: Path) -> Any:
         text = self._read(path)
@@ -973,6 +699,13 @@ class Checker:
                 % (len(body_lines), MAX_BODY_LINES),
                 level="warning",
             )
+        if len(body.encode("utf-8")) > 24000:
+            self.add(
+                skill_md,
+                body_start,
+                "SKILL.md body is %d bytes; Antigravity loads only the first 24000"
+                % len(body.encode("utf-8")),
+            )
         mentioned_refs.extend(self._check_doc_links(skill_md, text, [skill_dir]))
         self._check_orphans(skill_dir, mentioned_refs)
         self._check_evals(skill_dir)
@@ -1007,6 +740,7 @@ class Checker:
         self, path: Path, text: str, skill_dirs: Sequence[Path]
     ) -> List[Path]:
         resolved_refs: List[Path] = []
+        starts = [0] + [i + 1 for i, c in enumerate(text) if c == "\n"]
         for match in MD_LINK_RE.finditer(text):
             url = _normalize_url(match.group(1))
             if not url or not _is_relative(url):
@@ -1014,7 +748,7 @@ class Checker:
             self._check_relative_url(
                 path,
                 url,
-                text[: match.start()].count("\n") + 1,
+                _line_at(starts, match.start()),
                 skill_dirs,
                 resolved_refs,
             )
@@ -1025,7 +759,7 @@ class Checker:
             self._check_relative_url(
                 path,
                 url,
-                text[: match.start()].count("\n") + 1,
+                _line_at(starts, match.start()),
                 skill_dirs,
                 resolved_refs,
             )
@@ -1036,13 +770,13 @@ class Checker:
             self._check_relative_url(
                 path,
                 url,
-                text[: match.start()].count("\n") + 1,
+                _line_at(starts, match.start()),
                 skill_dirs,
                 resolved_refs,
             )
         for match in REF_MENTION_RE.finditer(text):
             mention = "references/" + match.group(1)
-            line = text[: match.start()].count("\n") + 1
+            line = _line_at(starts, match.start())
             found = None
             candidates = [path.parent / mention]
             candidates.extend(sd / mention for sd in skill_dirs)
@@ -1178,11 +912,12 @@ class Checker:
         if text is None:
             return
         refs = []
+        starts = [0] + [i + 1 for i, c in enumerate(text) if c == "\n"]
         for match in FILES_REF_RE.finditer(text):
             rel_path = match.group(1)
             if rel_path in (".", ".."):
                 continue
-            refs.append((rel_path, text[: match.start()].count("\n") + 1))
+            refs.append((rel_path, _line_at(starts, match.start())))
         if refs and not files_dir.is_dir():
             self.add(files_dir, 1, "missing files/ directory")
             return
@@ -1207,6 +942,10 @@ def _normalize_url(raw: str) -> str:
     return raw
 
 
+def _line_at(starts: List[int], pos: int) -> int:
+    return bisect.bisect_right(starts, pos)
+
+
 def _is_relative(url: str) -> bool:
     if not url or url.startswith("#") or url.startswith("//"):
         return False
@@ -1223,19 +962,7 @@ def _json_key_line(path: Path, key: str) -> int:
     match = re.search(r'^\s*"%s"\s*:' % re.escape(key), text, re.M)
     if not match:
         return 1
-    return text[: match.start()].count("\n") + 1
-
-
-def _png_size(path: Path) -> Optional[Tuple[int, int]]:
-    """Width and height from a PNG's IHDR chunk, or None for other formats."""
-    try:
-        with path.open("rb") as f:
-            head = f.read(24)
-    except OSError:
-        return None
-    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
-        return None
-    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    return _line_at([0] + [i + 1 for i, c in enumerate(text) if c == "\n"], match.start())
 
 
 def check_repo(root: Path) -> List[Problem]:

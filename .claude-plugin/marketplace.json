@@ -1,8 +1,8 @@
 {
   "name": "beautiful-foundation",
   "owner": {
-    "name": "mirkobrombin",
-    "url": "https://github.com/mirkobrombin"
+    "name": "Dicov",
+    "url": "https://github.com/SrDicov"
   },
   "description": "Skills for writing beautiful, idiomatic Foundation Language 1 with a coding agent.",
   "plugins": [

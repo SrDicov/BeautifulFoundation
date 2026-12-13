@@ -4,11 +4,11 @@
   "description": "Write, review, and port idiomatic Foundation Language 1: three skills distilled from the language specification, the Foundation Code Standard, and the compiler architecture, plus a drop-in FCS lint profile.",
   "license": "MIT OR Apache-2.0",
   "author": {
-    "name": "mirkobrombin",
-    "url": "https://github.com/mirkobrombin"
+    "name": "Dicov",
+    "url": "https://github.com/SrDicov"
   },
-  "homepage": "https://github.com/mirkobrombin/foundation-lang/tree/main/BeautifulFoundation",
-  "repository": "https://github.com/mirkobrombin/foundation-lang",
+  "homepage": "https://github.com/SrDicov/BeautifulFoundation",
+  "repository": "https://github.com/SrDicov/BeautifulFoundation",
   "keywords": [
     "agent-skills",
     "best-practices",

@@ -30,6 +30,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from _common import Problem, format_problem, foundationc_path, plural, rel
+from concurrent.futures import ThreadPoolExecutor
+
 HARNESS = Path("scripts") / "examples.json"
 DOC_GLOBS = (
     "README.md",
@@ -51,14 +54,6 @@ MAIN_RE = re.compile(r"(?m)^\s*fn\s+main\s*\(")
 DEFAULT_MAIN = "\nfn main() i32 {\n    0\n}"
 
 
-@dataclass(frozen=True)
-class Problem:
-    path: str
-    line: int
-    level: str
-    message: str
-
-
 @dataclass
 class Block:
     path: str
@@ -71,22 +66,9 @@ class Block:
     lines: Dict[int, Tuple[str, int]] = field(default_factory=dict)
 
 
-def rel(root: Path, path: Path) -> str:
-    try:
-        return path.resolve().relative_to(root.resolve()).as_posix()
-    except ValueError:
-        return path.as_posix()
-
-
-def format_problem(problem: Problem) -> str:
-    prefix = "warning: " if problem.level == "warning" else ""
-    return "%s:%d: %s%s" % (problem.path, problem.line, prefix, problem.message)
-
-
 def summary_line(problems: Sequence[Problem], checked: int, skipped: int) -> str:
     errors = sum(1 for p in problems if p.level == "error")
-    err_word = "error" if errors == 1 else "errors"
-    return "%d %s, %d blocks compiled, %d skipped" % (errors, err_word, checked, skipped)
+    return "%s, %d blocks compiled, %d skipped" % (plural(errors, "error"), checked, skipped)
 
 
 def doc_files(root: Path) -> List[Path]:
@@ -246,16 +228,6 @@ def render(block: Block, harness_label: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def foundationc_path(explicit: Optional[str]) -> Optional[str]:
-    candidates = [explicit, os.environ.get("FOUNDATIONC"), shutil.which("foundationc")]
-    for candidate in candidates:
-        if candidate and Path(candidate).is_file():
-            return str(candidate)
-        if candidate and shutil.which(candidate):
-            return shutil.which(candidate)
-    return None
-
-
 def run_check(compiler: str, work: Path, block: Block, harness_label: str) -> Tuple[int, str, str]:
     source = work / "main.fn"
     source.write_text(render(block, harness_label), encoding="utf-8")
@@ -265,9 +237,12 @@ def run_check(compiler: str, work: Path, block: Block, harness_label: str) -> Tu
             cwd=work,
             capture_output=True,
             text=True,
+            timeout=120,
         )
     except OSError as exc:
         return 1, "", "cannot run %s: %s" % (compiler, exc)
+    except subprocess.TimeoutExpired:
+        return 1, "", "timeout running %s check" % compiler
     return result.returncode, result.stdout, result.stderr
 
 
@@ -278,9 +253,12 @@ def run_lint(compiler: str, work: Path) -> Tuple[int, str, str]:
             cwd=work,
             capture_output=True,
             text=True,
+            timeout=120,
         )
     except OSError as exc:
         return 1, "", "cannot run %s: %s" % (compiler, exc)
+    except subprocess.TimeoutExpired:
+        return 1, "", "timeout running %s lint" % compiler
     return result.returncode, result.stdout, result.stderr
 
 
@@ -321,13 +299,14 @@ def check_repo(root: Path, compiler: str, lint: bool = False) -> Tuple[List[Prob
     harness_label = HARNESS.as_posix()
     with tempfile.TemporaryDirectory(prefix="examples-check.") as tmp:
         for number, block in enumerate(to_check, 1):
+            (Path(tmp) / ("case_%03d" % number)).mkdir()
+        def check_one(number_block):
+            number, block = number_block
             work = Path(tmp) / ("case_%03d" % number)
-            work.mkdir()
             status, stdout, stderr = run_check(compiler, work, block, harness_label)
             found = map_errors(stderr, work / "main.fn", block) or map_errors(stdout, work / "main.fn", block)
             if status != 0 and not found:
-                tail = (stderr.strip().splitlines() or stdout.strip().splitlines() or ["foundationc check failed"])[-1]
-                found = [Problem(block.path, block.line, "error", tail)]
+                found = [Problem(block.path, block.line, "error", "unrecognized foundationc output: " + (stderr.strip() or stdout.strip() or "foundationc check failed"))]
             if lint and status == 0:
                 lint_status, lint_stdout, lint_stderr = run_lint(compiler, work)
                 lint_found = map_errors(lint_stderr, work / "main.fn", block) or map_errors(
@@ -336,8 +315,11 @@ def check_repo(root: Path, compiler: str, lint: bool = False) -> Tuple[List[Prob
                 for problem in lint_found:
                     found.append(Problem(problem.path, problem.line, "error", "lint: " + problem.message))
                 if lint_status != 0 and not lint_found:
-                    tail = (lint_stderr.strip().splitlines() or lint_stdout.strip().splitlines() or ["foundationc lint failed"])[-1]
-                    found.append(Problem(block.path, block.line, "error", "lint: " + tail))
+                    found.append(Problem(block.path, block.line, "error", "lint: unrecognized foundationc output: " + (lint_stderr.strip() or lint_stdout.strip() or "foundationc lint failed")))
+            return found
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(check_one, enumerate(to_check, 1)))
+        for found in results:
             problems.extend(found)
     return problems, len(to_check), skipped
 

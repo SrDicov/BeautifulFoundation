@@ -11,7 +11,7 @@ Run from `BeautifulFoundation/`. Set `FOUNDATIONC` when `foundationc` is not on 
 | `python3 scripts/check-skill.py .` | Skill frontmatter, body length, reference links and orphans, eval case and grader shape, changelog and manifest agreement. |
 | `python3 scripts/check-examples.py . --lint` | Every `foundation` block in the skills and docs plus `examples/*.fn` compiles, and every block passes `foundationc lint --profile strict`. |
 | `bash scripts/check-lints.sh` | Every `// expect:` marker fires, no unexpected finding appears, every recommended rule is exercised, and `lints/fcs.package` promotes those rules to errors. |
-| `python3 -m unittest discover -s tests -v` | The validators catch a broken reference, a syntax error at the right Markdown line, a removed FCS marker, and a Strict-lint finding injected into a block that has a harness prelude; the plugin and marketplace manifests agree and their source paths resolve to the skills; each eval case runs a reference solution and checks the facts its graders depend on; the BeautifulRust mapping still names every vendored skill, reference, eval case, and component. |
+| `python3 -m unittest discover -s tests -v` | The validators catch a broken reference, a syntax error at the right Markdown line, a removed FCS marker, and a Strict-lint finding mapped to its Markdown line; the plugin and marketplace manifests agree and their source paths resolve to the skills; each eval case runs a reference solution and checks the facts its graders depend on; the BeautifulRust mapping still names every vendored skill, reference, eval case, and component. |
 
 ## Last recorded result
 
@@ -21,7 +21,7 @@ check-examples: 0 errors, 24 blocks compiled, 0 skipped (Strict lint clean)
 check-lints:    15 expected findings fired; 9 recommended rules proven
                 9 recommended rules promoted to error
 unittest:       Ran 20 tests ... OK (14 compiler-backed tests skip without FOUNDATIONC)
-ctest:          1070/1070 passed, 1 skipped (tooling.sdk.relocated)
+ctest (parent foundation-lang repo): 1070/1070 passed, 1 skipped (tooling.sdk.relocated)
 ```
 
 Every `foundation` block now compiles and passes `foundationc lint --profile strict`. The port test
