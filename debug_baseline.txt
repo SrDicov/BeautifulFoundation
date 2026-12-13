@@ -24,3 +24,12 @@ FASE 1 (evidencia de terminacion):
 - Bug 2 (UTF-8 invalido): check-skill 284/300 crashes -> _read captura UnicodeDecodeError -> 'invalid UTF-8'; test permanente.
 - Bug 3 (UTF-8 invalido): check-examples 112/120 crashes -> find_blocks/full_example/load_harness tipados; test permanente.
 - Suite: 26 tests OK. check-skill P50=87ms P99=90ms; check-examples P50=1041ms P99=1069ms. Sin deps nuevas en el repo.
+
+FASE 2 (comparacion homogenea + sanitizers):
+- Cobertura mismo metodo (venv forzado, COVERAGE_FILE uniforme, --branch): base 2793dd1 = 64.73% lineas (704/1011), 54.94% ramas;
+  HEAD ea8d809 + tests directos = 77.76% (840/1027), 69.57% ramas. Sube: _common 77->94%, check-examples 63->92%, check-skill 65->73%.
+  Delta positivo: +13.03 pp lineas, +14.63 pp ramas. No baja.
+- Valgrind --leak-check=full --error-exitcode=99: check-skill rc=0 limpio; check-examples rc=0 limpio (sin ERROR SUMMARY/Invalid, grep rc=1).
+- ASan/UBSan C: foundationc compilado con FOUNDATION_BUILD_FUZZERS=ON + Clang 21.1.8 (/tmp/opencode/bf-asan-build/foundationc, simbolos __asan_* presentes);
+  check-examples --lint sobre 24 bloques -> 0 errors rc=0 sin reportes ASan/UBSan (stderr vacio). TSan NO VERIFICADO: requiere FOUNDATION_OPENSSL_TSAN=ON + OpenSSL, fuera del path de fuzzers del CMake.
+- Mutation: mutmut no instalado; NO VERIFICADO (sin cambio de codigo de produccion en esta fase, solo tests + baseline).

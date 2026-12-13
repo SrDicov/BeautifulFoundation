@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -346,3 +347,172 @@ class CheckLintsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class DirectValidatorUnitTests(unittest.TestCase):
+    """Direct unit tests for validator helpers (coverage L3)."""
+
+    def _load(self, name):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            name.replace("-", "_"), ROOT / "scripts" / name
+        )
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_common_helpers(self):
+        m = self._load("_common.py")
+        self.assertEqual(m.plural(1, "error"), "1 error")
+        self.assertEqual(m.plural(2, "error"), "2 errors")
+        self.assertEqual(m.plural(0, "error"), "0 errors")
+        outside = Path("/etc/hostname")
+        self.assertEqual(m.rel(ROOT, outside), "/etc/hostname")
+        self.assertEqual(
+            m.format_problem(m.Problem("a.md", 3, "warning", "x")), "a.md:3: warning: x"
+        )
+        self.assertTrue(m.foundationc_path())
+        with unittest.mock.patch.dict(os.environ, {"FOUNDATIONC": ""}):
+            self.assertIsNone(m.foundationc_path("/nonexistent/fc-x"))
+            self.assertIsNone(m.foundationc_path("fc-nonexistent-xyz"))
+        self.assertEqual(m.foundationc_path("/bin/true"), "/bin/true")
+
+    def test_check_examples_helpers(self):
+        m = self._load("check-examples.py")
+        self.assertEqual(m.as_text(["a", 1]), "a\n1")
+        self.assertEqual(m.as_text(None), "")
+        self.assertEqual(m.as_text(""), "")
+        self.assertEqual(m.first_code_line("\n\n  fn x() {}\n"), "fn x() {}")
+        self.assertEqual(m.first_code_line(""), "")
+        self.assertEqual(m.first_code_line("   \n\n"), "")
+
+        def blk(code, path="a.md", line=5, template="{code}", prelude=""):
+            return m.Block(path=path, line=line, index=1, code=code, template=template, prelude=prelude)
+
+        rendered = m.render(blk("fn main() i32 { 0 }"), "scripts/examples.json")
+        self.assertEqual(rendered, "fn main() i32 { 0 }\n")
+        with_main = m.render(blk("fn f() i32 { 1 }\nfn main() i32 { 0 }"), "scripts/examples.json")
+        self.assertEqual(with_main, "fn f() i32 { 1 }\nfn main() i32 { 0 }\n")
+        with_prelude = m.render(blk("fn f() i32 { 1 }", prelude="// p\n", template="T\n{code}\nA"), "scripts/examples.json")
+        self.assertEqual(with_prelude, "// p\nT\nfn f() i32 { 1 }\nA\nfn main() i32 {\n    0\n}\n")
+        problems = m.map_errors(
+            "/tmp/x/main.fn:1:1: error[FDN0001]: bad\n/tmp/x/main.fn:1:1: error[FDN0001]: bad\nnoise\n/other/main.fn:1:1: error[FDN0002]: nope\n",
+            Path("/tmp/x/main.fn"), blk("fn f() i32 { 1 }"),
+        )
+        blk_lines = blk("fn f() i32 { 1 }"); blk_lines.lines = {1: ("a.md", 5)}
+        problems = m.map_errors(
+            "/tmp/x/main.fn:1:1: error[FDN0001]: bad\n/tmp/x/main.fn:1:1: error[FDN0001]: bad\nnoise\n/other/main.fn:1:1: error[FDN0002]: nope\n",
+            Path("/tmp/x/main.fn"), blk_lines,
+        )
+        self.assertEqual(len(problems), 1)
+        self.assertEqual(problems[0].path, "a.md")
+        self.assertEqual(problems[0].line, 5)
+
+        bad = m.load_harness_for_test if hasattr(m, "load_harness_for_test") else None
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            harness_dir = root / "scripts"; harness_dir.mkdir()
+            target = harness_dir / "examples.json"
+            target.write_text('{"files": {"missing.md": {"blocks": {"1": {}}}}}', encoding="utf-8")
+            data, problems2 = m.load_harness(root)
+            self.assertEqual(data["files"]["missing.md"]["blocks"]["1"], {})
+            self.assertEqual(problems2, [])
+            target.write_bytes(b"\xff\xfe{}")
+            data, problems2 = m.load_harness(root)
+            self.assertEqual(data, {})
+            self.assertIn("invalid UTF-8", problems2[0].message)
+            target.write_text("{not json", encoding="utf-8")
+            data, problems2 = m.load_harness(root)
+            self.assertEqual(data, {})
+            self.assertIn("invalid JSON", problems2[0].message)
+            target.write_text("[1,2]", encoding="utf-8")
+            data, problems2 = m.load_harness(root)
+            self.assertEqual(data, {})
+            self.assertIn("top level must be an object", problems2[0].message)
+            empty, empty_problems = m.load_harness(root / "nope")
+            self.assertEqual((empty, empty_problems), ({}, []))
+
+    def test_apply_harness_branches(self):
+        m = self._load("check-examples.py")
+
+        def blk(code, path="a.md", line=5):
+            return m.Block(path=path, line=line, index=1, code=code)
+
+        base = [blk("fn f() i32 { 1 }")]
+        problems = m.apply_harness(ROOT, base, {"files": {"gone.md": {"blocks": {}}}})
+        self.assertTrue(any("no Foundation blocks" in p.message for p in problems))
+
+        harness = {"files": {"a.md": {"blocks": {
+            "x": {"first_line": "z"},
+            "9": {"first_line": "z"},
+            "1": {"first_line": "fn f() i32 { 1 }", "skip": ""},
+        }}}}
+        blocks = [blk("fn f() i32 { 1 }")]
+        problems = m.apply_harness(ROOT, blocks, harness)
+        self.assertTrue(any("is not a number" in p.message for p in problems))
+        self.assertTrue(any("no Foundation block #9" in p.message for p in problems))
+        self.assertTrue(any("skip needs a reason" in p.message for p in problems))
+        self.assertEqual(blocks[0].skip, "no reason")
+
+        harness2 = {"files": {"a.md": {"prelude": "// pre", "blocks": {
+            "1": {"first_line": "different"},
+        }}}}
+        blocks2 = [blk("fn f() i32 { 1 }")]
+        problems = m.apply_harness(ROOT, blocks2, harness2)
+        self.assertTrue(any("does not match" in p.message for p in problems))
+        self.assertEqual(blocks2[0].skip, "harness out of date")
+        self.assertEqual(blocks2[0].prelude, "// pre")
+
+        harness3 = {"files": {"a.md": {"blocks": {
+            "1": {"first_line": "fn f() i32 { 1 }", "template": "no placeholder"},
+        }}}}
+        blocks3 = [blk("fn f() i32 { 1 }")]
+        problems = m.apply_harness(ROOT, blocks3, harness3)
+        self.assertTrue(any("template has no {code}" in p.message for p in problems))
+        self.assertEqual(blocks3[0].template, "{code}")
+
+        harness4 = {"files": {"a.md": {"blocks": {
+            "1": {"first_line": "fn f() i32 { 1 }", "template": "X{code}Y", "prelude": "PRE"},
+        }}}}
+        blocks4 = [blk("fn f() i32 { 1 }")]
+        problems = m.apply_harness(ROOT, blocks4, harness4)
+        self.assertEqual(problems, [])
+        self.assertEqual(blocks4[0].template, "X{code}Y")
+        self.assertEqual(blocks4[0].prelude, "PRE")
+
+    def test_yaml_parser_scalars_and_blocks(self):
+        m = self._load("check-skill.py")
+        value, _ = m.parse_yaml('a: "x\\n y"\nb: \'q\'\'r\'\nc: 42\nd: -7\ne: true\nf: False\ng: ~\nh: null\ni: [1, two]\nj: {k: v, k2: 2}\n')
+        self.assertEqual(value["a"], "x\n y")
+        self.assertEqual(value["b"], "q'r")
+        self.assertEqual(value["c"], 42)
+        self.assertEqual(value["d"], -7)
+        self.assertIs(value["e"], True)
+        self.assertIs(value["f"], False)
+        self.assertIsNone(value["g"])
+        self.assertIsNone(value["h"])
+        self.assertEqual(value["i"], [1, "two"])
+        self.assertEqual(value["j"], {"k": "v", "k2": 2})
+        lit, _ = m.parse_yaml("a: |\n  one\n  two\nb: 1\n")
+        self.assertEqual(lit["a"], "one\ntwo\n")
+        folded, _ = m.parse_yaml("a: >\n  one\n  two\n\n  three\n  ind\nb: 1\n")
+        self.assertEqual(folded["a"], "one two\nthree ind\n")
+        strip, _ = m.parse_yaml("a: |-\n  x\n")
+        self.assertEqual(strip["a"], "x")
+        keep, _ = m.parse_yaml("a: |+\n  x\n\n")
+        self.assertEqual(keep["a"], "x\n")
+        seq, _ = m.parse_yaml("- a\n- \n")
+        self.assertEqual(seq, ["a", None])
+        with self.assertRaises(m.YamlError):
+            m.parse_yaml("a: \"unterminated\n")
+        with self.assertRaises(m.YamlError):
+            m.parse_yaml("\ta: 1\n")
+        with self.assertRaises(m.YamlError):
+            m.parse_yaml("a: 1\na: 2\n")
+        with self.assertRaises(m.YamlError):
+            m.parse_yaml("  a: 1\n b: 2\n")
+        with self.assertRaises(m.YamlError):
+            m.parse_yaml("a: {k: 1, k: 2}\n")
+        empty_val, _ = m.parse_yaml("")
+        self.assertIsNone(empty_val)
