@@ -55,3 +55,12 @@ FASE 6 (TSan binario completo + score de mutacion numerico):
 - Mutacion: mutmut 3.10.0 no empareja mutantes con tests unittest cargados por importlib (35/35 "no tests" en FASE 5) -> mutacion manual dirigida sobre scripts/_common.py con 9 mutantes (3 plural, 1 rel, 2 format_problem, 3 foundationc_path), ejecutando tests.test_scripts.DirectValidatorUnitTests por mutante en copia del arbol: 7/9 -> tras 2 tests nuevos (rama is_file con fichero no ejecutable y rama which()) 9/9 = 100%. Score registrado = 100% sobre el conjunto dirigido, no sobre mutmut completo.
 - Suite sigue 30 tests OK (mismos metodos, aserciones ampliadas dentro de test_common_helpers; sin tests nuevos contados como metodos). Sin cambios de produccion en esta fase.
 - Alcance: <ruta/modulo> = BeautifulFoundation/ (skills + scripts + tests + docs del repo publicado SrDicov/BeautifulFoundation). El toolchain padre C/C++ queda fuera de este goal; su ctest no se re-ejecuto en esta pasada.
+
+FASE 7 (mutacion por modulo, validadores grandes):
+- Pase dirigido manual (mismo metodo que FASE 6: mutante aplicado en copia del arbol, objetivo = tests.test_scripts.DirectValidatorUnitTests completo):
+  scripts/check-skill.py: 9 mutantes (bool, null/vacio, dup flow-key, strip comentario, quoted'', literal block, folded block, int huge, skip_empty) -> 3/9 inicial -> 9/9 = 100%.
+  scripts/check-examples.py: 10 mutantes (as_text, first_code_line, render prelude/main, find_blocks fence, full_example skip, map_errors dedup, load_harness utf8, apply_harness template) -> 6/10 inicial -> 10/10 = 100% (9/9 + template 1/1).
+  scripts/_common.py: 9/9 en FASE 6. Total dirigido: 28/28.
+- Tests nuevos que matan supervivientes: test_mutation_killers_skill y test_mutation_killers_examples (DirectValidatorUnitTests) + aserciones directas _parse_scalar. Sin cambios de produccion.
+- Mutante equivalente detectado y descartado: "bool True->False" inicial con `or False` no cambiaba la semantica; corregido a `if False:` antes de puntuar.
+- Alcance del goal: BeautifulFoundation/ (repo SrDicov/BeautifulFoundation) -- skills, scripts, tests, docs. Confirmacion explicita del usuario pendiente a la fecha de esta fase; si el alcance pretendido era el toolchain padre, este goal queda acotado de mas y debe redefinirse.

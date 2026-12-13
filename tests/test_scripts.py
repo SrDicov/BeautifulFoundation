@@ -388,6 +388,26 @@ class DirectValidatorUnitTests(unittest.TestCase):
             plain.write_text("x", encoding="utf-8")
             self.assertEqual(m.foundationc_path(str(plain)), str(plain))
 
+    def test_mutation_killers_examples(self):
+        m = self._load("check-examples.py")
+        # first_code_line returns the FIRST non-empty line
+        self.assertEqual(m.first_code_line("a\nb\n"), "a")
+        self.assertEqual(m.first_code_line("\n  x  \ny\n"), "x")
+        # find_blocks: non-foundation fences are ignored
+        with tempfile.TemporaryDirectory() as td:
+            doc = Path(td) / "d.md"
+            doc.write_text("```python\nprint(1)\n```\n\n```foundation\nfn main() i32 { 0 }\n```\n", encoding="utf-8")
+            blocks, problems = m.find_blocks(Path(td), doc)
+            self.assertEqual(problems, [])
+            self.assertEqual(len(blocks), 1)
+            self.assertIn("fn main", blocks[0].code)
+            # invalid UTF-8 in a full example -> typed problem + skip
+            bad = Path(td) / "bad.fn"
+            bad.write_bytes(b"\xff\xfe fn main() {}")
+            block, problems = m.full_example(Path(td), bad)
+            self.assertEqual(block.skip, "invalid UTF-8")
+            self.assertTrue(any("invalid UTF-8" in p.message for p in problems))
+
     def test_check_examples_helpers(self):
         m = self._load("check-examples.py")
         self.assertEqual(m.as_text(["a", 1]), "a\n1")
@@ -490,6 +510,41 @@ class DirectValidatorUnitTests(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(blocks4[0].template, "X{code}Y")
         self.assertEqual(blocks4[0].prelude, "PRE")
+
+    def test_mutation_killers_skill(self):
+        m = self._load("check-skill.py")
+        # bool spellings
+        for spelling in ("true", "True", "TRUE"):
+            v, _ = m.parse_yaml(f"k: {spelling}\n")
+            self.assertIs(v["k"], True, spelling)
+        for spelling in ("false", "False", "FALSE"):
+            v, _ = m.parse_yaml(f"k: {spelling}\n")
+            self.assertIs(v["k"], False, spelling)
+        # empty value -> None
+        v, _ = m.parse_yaml("k:\n")
+        self.assertIsNone(v["k"])
+        v, _ = m.parse_yaml("k: ~\n")
+        self.assertIsNone(v["k"])
+        # trailing comment stripped
+        v, _ = m.parse_yaml("k: val # comment\n")
+        self.assertEqual(v["k"], "val")
+        v, _ = m.parse_yaml("k: 'a # not comment'\n")
+        self.assertEqual(v["k"], "a # not comment")
+        # folded block: consecutive blank lines become empty paragraphs
+        v, _ = m.parse_yaml("k: >\n  a\n\n\n  b\n")
+        self.assertEqual(v["k"], "a\n\nb\n")
+        # direct scalar: empty and ~ are None (map route bypasses this, flow route hits it)
+        parser0 = m.YamlParser("")
+        self.assertIsNone(parser0._parse_scalar("", 1))
+        self.assertIsNone(parser0._parse_scalar("~", 1))
+        self.assertIsNone(parser0._parse_scalar("null", 1))
+        # huge int via direct scalar (covered end-to-end by CheckSkillExtraTests too)
+        parser = m.YamlParser("")
+        with self.assertRaises(m.YamlError):
+            parser._parse_scalar("9" * 5000, 1)
+        # trailing empty lines are skipped (last-line guard)
+        v, _ = m.parse_yaml("k: 1\n\n\n")
+        self.assertEqual(v["k"], 1)
 
     def test_yaml_parser_scalars_and_blocks(self):
         m = self._load("check-skill.py")
