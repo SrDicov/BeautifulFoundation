@@ -39,3 +39,8 @@ FASE 3 (instalacion OpenCode verificada):
 - opencode run v2.5.1 (sin flag --skill; carga por mencion): las 3 skills cargan y responden OK con subq-savant-1.4-free; best-practices tambien OK con muse-ember-1.1-free.
 - Sonda funcional: codigo Foundation valido (fn add_one(x i32) i32) compila/ejecuta rc=0 y lint strict rc=0 con foundationc 1.2.3.
 - Cobertura homogenea final: base 2793dd1 64.73%/54.94% -> HEAD 77.76%/69.57% (+13.03pp/+14.63pp). Suite 30 tests OK.
+
+FASE 4 (slash commands /<skill> en OpenCode):
+- Causa raiz: en opencode 2.5.1 las skills (SKILL.md en ~/.config/opencode/skills/) NO generan comandos slash; /<nombre> sale de ~/.config/opencode/commands/<nombre>.md (docs oficiales /docs/commands y /docs/skills). Por eso /foundation-* no aparecia aunque la skill cargaba por mencion.
+- Fix: creados ~/.config/opencode/commands/{foundation-best-practices,foundation-review,foundation-port}.md con frontmatter description + cuerpo que invoca la skill con $ARGUMENTS (mismo patron que los rust-*.md ya instalados).
+- Verificacion: `opencode run "/foundation-best-practices adds one..."` produjo codigo Foundation verificado (check/lint/format/test OK en /tmp/opencode/add-one); "/foundation-review" y "/foundation-port" invocan sus skills; control "/rust-best-practices" tambien responde. debug config no lista commands (limitacion de esa salida), la prueba funcional es la corrida real.
