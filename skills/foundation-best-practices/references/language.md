@@ -51,14 +51,15 @@ A condensed map of the executable language. The full specification is
 - A struct containing only copy fields copies. A struct with a `String`, `own`, or custom `drop`
   is move-only.
 - Complete destructuring consumes the value: `const Type { field alias as local } = value`.
-- Custom destructor: `fn drop(&self) void { ... }`. It cannot fail, return an error, or be
-  called from source. Declaring it makes the struct move-only.
+- Custom destructor: `fn drop(&self) void { ... }`. It cannot return an error or be called
+  from source. Declaring it makes the struct move-only. A panic still terminates without unwinding.
 - Methods live inline or in `methods Type { ... }` blocks across package files. Receivers:
   `self` read, `&self` edit, `$self` consume.
 - Contracts: `contract Name { fn ... }`, `extends` multiple parents, default bodies, and
   `delegate field as Contract` forwarding. Structs are final; no class inheritance.
 - Enums: `enum Name { Variant Variant(name Type) Variant(Type) }`. Construct with `Type.Variant`
-  or `.Variant` when the expected type is known. `match` is exhaustive.
+  or `.Variant` when the expected type is known. `match` is exhaustive. Adding a variant breaks
+  consumers that enumerate the old variants. An unguarded wildcard covers the new case.
 - Match arms: `Variant: expression`, `Variant(binding):`, `Variant(literal):`, `Variant if guard:`,
   `_:`. Literal arms precede binding arms; wildcard last; a guarded arm is not exhaustive.
 

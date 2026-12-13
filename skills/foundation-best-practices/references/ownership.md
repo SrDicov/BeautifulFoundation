@@ -121,7 +121,7 @@ arithmetic, division, and shift rules. `String += String` is the only String com
 - Live owners drop in reverse declaration order on normal block exit and return.
 - `discard expression` consumes and drops an owned value immediately.
 - A custom destructor is exactly `fn drop(&self) void`. It runs once, before generated field
-  cleanup, cannot fail, cannot return an error, and cannot be called from source. Declaring it
+  cleanup. It cannot return an error or be called from source. Declaring it
   makes the struct move-only even when every field copies.
 - `panic` is fatal and does not unwind: no drop glue runs.
 - A long list or chain needs an iterative cleanup strategy, not recursive drop glue. `std.collections`

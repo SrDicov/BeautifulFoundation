@@ -135,9 +135,9 @@ must not be the normal way to leave a scope that owns resources.
 
 ## Destructors
 
-`fn drop(&self) void` releases resources best-effort. It cannot fail, return an error, or be called
-from source. When teardown can fail, provide an explicit
-`fn Close(self) Result<void, E>` and let the destructor be the safe fallback.
+`fn drop(&self) void` releases resources best-effort. It cannot return an error or be called from
+source. Avoid panic in a destructor because it skips remaining cleanup. When teardown can fail,
+provide an explicit `fn Close($self) Result<void, E>` and let the destructor be the safe fallback.
 
 ## Tests for failure paths
 
