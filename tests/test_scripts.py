@@ -377,6 +377,16 @@ class DirectValidatorUnitTests(unittest.TestCase):
             self.assertIsNone(m.foundationc_path("/nonexistent/fc-x"))
             self.assertIsNone(m.foundationc_path("fc-nonexistent-xyz"))
         self.assertEqual(m.foundationc_path("/bin/true"), "/bin/true")
+        # mutant-killers: is_file branch and which() branch must return the path, not None/skip
+        with unittest.mock.patch.dict(os.environ, {"FOUNDATIONC": "/bin/true"}, clear=False):
+            self.assertEqual(m.foundationc_path(), "/bin/true")
+        self.assertEqual(m.foundationc_path("true"), shutil.which("true"))
+        self.assertEqual(m.foundationc_path("sh"), shutil.which("sh"))
+        # is_file branch proper: non-executable regular file is returned by is_file, not by which()
+        with tempfile.TemporaryDirectory() as td:
+            plain = Path(td) / "plain-file"
+            plain.write_text("x", encoding="utf-8")
+            self.assertEqual(m.foundationc_path(str(plain)), str(plain))
 
     def test_check_examples_helpers(self):
         m = self._load("check-examples.py")
